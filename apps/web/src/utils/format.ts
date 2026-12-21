@@ -22,6 +22,18 @@ export function formatPercent(value: number): string {
   return `${normalized.toFixed(1)}%`;
 }
 
+export function formatUsd(value: number): string {
+  if (!Number.isFinite(value) || value === 0) return '$0.00';
+  if (Math.abs(value) < 0.0001) return '$' + value.toFixed(6);
+  if (Math.abs(value) < 0.01) return '$' + value.toFixed(5);
+  if (Math.abs(value) < 1) return '$' + value.toFixed(4);
+  return '$' + value.toFixed(2);
+}
+
+export function formatPer1MTokens(perToken: number): string {
+  return formatUsd(perToken * 1_000_000) + ' / 1M';
+}
+
 export function formatDateTime(iso: string | null): string {
   if (!iso) return '—';
   const date = new Date(iso);

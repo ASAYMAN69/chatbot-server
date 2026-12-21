@@ -1,4 +1,4 @@
-import { query } from '../db/pool.js';
+import { pool, query } from '../db/pool.js';
 
 const PREVIEW_MAX_LEN = 500;
 const MAX_LOG_PAYLOAD_BYTES = 512 * 1024;
@@ -195,76 +195,120 @@ export interface RecordApiRequestInput {
   outputTextPreview: string;
   inputTokens: number;
   outputTokens: number;
+  inputCostPerToken?: number;
+  outputCostPerToken?: number;
+  inputCostUsd?: number;
+  outputCostUsd?: number;
+  totalCostUsd?: number;
   latencyMs: number;
   clientIp: string;
   origin: string;
 }
 
 export async function recordApiRequest(entry: RecordApiRequestInput): Promise<string | null> {
+  const client = await pool.connect();
   try {
     const inputTokens = Math.max(0, Math.trunc(entry.inputTokens));
     const outputTokens = Math.max(0, Math.trunc(entry.outputTokens));
     const latencyMs = Math.max(0, Math.trunc(entry.latencyMs));
+    const inputCostPerToken =
+      entry.inputCostPerToken !== undefined && Number.isFinite(entry.inputCostPerToken)
+        ? Math.max(0, entry.inputCostPerToken)
+        : 0;
+    const outputCostPerToken =
+      entry.outputCostPerToken !== undefined && Number.isFinite(entry.outputCostPerToken)
+        ? Math.max(0, entry.outputCostPerToken)
+        : 0;
+    const inputCostUsd =
+      entry.inputCostUsd !== undefined && Number.isFinite(entry.inputCostUsd)
+        ? Math.max(0, entry.inputCostUsd)
+        : 0;
+    const outputCostUsd =
+      entry.outputCostUsd !== undefined && Number.isFinite(entry.outputCostUsd)
+        ? Math.max(0, entry.outputCostUsd)
+        : 0;
+    const totalCostUsd =
+      entry.totalCostUsd !== undefined && Number.isFinite(entry.totalCostUsd)
+        ? Math.max(0, entry.totalCostUsd)
+        : 0;
 
-    const inserted = await query<{ id: string }>(
-      `INSERT INTO api_requests (
-         api_key_id, api_key_name_snapshot, conversation_id, end_user_id,
-         endpoint, model, stream, status_code, error_message,
-         request_payload, response_payload, input_text_preview, output_text_preview,
-         input_tokens, output_tokens, latency_ms, client_ip, origin
-       ) VALUES (
-         $1, $2, $3, $4,
-         $5, $6, $7, $8, $9,
-         $10::jsonb, $11::jsonb, $12, $13,
-         $14, $15, $16, $17, $18
-       )
-       RETURNING id`,
-      [
-        entry.apiKeyId,
-        entry.apiKeyNameSnapshot,
-        entry.conversationId,
-        entry.endUserId,
-        entry.endpoint,
-        entry.model,
-        entry.stream,
-        entry.statusCode,
-        entry.errorMessage,
-        boundPayloadForLog(entry.requestPayload),
-        boundPayloadForLog(entry.responsePayload),
-        entry.inputTextPreview,
-        entry.outputTextPreview,
-        inputTokens,
-        outputTokens,
-        latencyMs,
-        entry.clientIp,
-        entry.origin,
-      ],
-    );
-
-    if (entry.apiKeyId) {
-      await query('UPDATE api_keys SET last_used_at = now() WHERE id = $1', [entry.apiKeyId]).catch(
-        () => undefined,
+    await client.query('BEGIN');
+    try {
+      const inserted = await client.query<{ id: string }>(
+        `INSERT INTO api_requests (
+           api_key_id, api_key_name_snapshot, conversation_id, end_user_id,
+           endpoint, model, stream, status_code, error_message,
+           request_payload, response_payload, input_text_preview, output_text_preview,
+           input_tokens, output_tokens, latency_ms, client_ip, origin,
+           input_cost_per_token, output_cost_per_token,
+           input_cost_usd, output_cost_usd, total_cost_usd
+         ) VALUES (
+           $1, $2, $3, $4,
+           $5, $6, $7, $8, $9,
+           $10::jsonb, $11::jsonb, $12, $13,
+           $14, $15, $16, $17, $18,
+           $19, $20, $21, $22, $23
+         )
+         RETURNING id`,
+        [
+          entry.apiKeyId,
+          entry.apiKeyNameSnapshot,
+          entry.conversationId,
+          entry.endUserId,
+          entry.endpoint,
+          entry.model,
+          entry.stream,
+          entry.statusCode,
+          entry.errorMessage,
+          boundPayloadForLog(entry.requestPayload),
+          boundPayloadForLog(entry.responsePayload),
+          entry.inputTextPreview,
+          entry.outputTextPreview,
+          inputTokens,
+          outputTokens,
+          latencyMs,
+          entry.clientIp,
+          entry.origin,
+          inputCostPerToken,
+          outputCostPerToken,
+          inputCostUsd,
+          outputCostUsd,
+          totalCostUsd,
+        ],
       );
-    }
 
-    if (entry.conversationId && entry.statusCode >= 200 && entry.statusCode < 400) {
-      const titleCandidate = truncatePreview(entry.inputTextPreview, 120);
-      await query(
-        `UPDATE conversations
-         SET message_count = message_count + 1,
-             total_input_tokens = total_input_tokens + $2,
-             total_output_tokens = total_output_tokens + $3,
-             title = CASE WHEN title = '' THEN $4 ELSE title END,
-             updated_at = now()
-         WHERE id = $1`,
-        [entry.conversationId, inputTokens, outputTokens, titleCandidate],
-      ).catch(() => undefined);
-    }
+      if (entry.apiKeyId) {
+        await client.query('UPDATE api_keys SET last_used_at = now() WHERE id = $1', [
+          entry.apiKeyId,
+        ]);
+      }
 
-    return inserted.rows[0]?.id ?? null;
+      if (entry.conversationId && entry.statusCode >= 200 && entry.statusCode < 400) {
+        const titleCandidate = truncatePreview(entry.inputTextPreview, 120);
+        await client.query(
+          `UPDATE conversations
+           SET message_count = message_count + 1,
+               total_input_tokens = total_input_tokens + $2,
+               total_output_tokens = total_output_tokens + $3,
+               title = CASE WHEN title = '' THEN $4 ELSE title END,
+               total_cost_usd = total_cost_usd + $5,
+               updated_at = now()
+           WHERE id = $1`,
+          [entry.conversationId, inputTokens, outputTokens, titleCandidate, totalCostUsd],
+        );
+      }
+
+      await client.query('COMMIT');
+      return inserted.rows[0]?.id ?? null;
+    } catch (txErr) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      throw txErr;
+    }
   } catch (err) {
     console.warn('[gateway:logger] Failed to record API request:', err instanceof Error ? err.message : err);
     return null;
+  } finally {
+    client.release();
   }
 }
 

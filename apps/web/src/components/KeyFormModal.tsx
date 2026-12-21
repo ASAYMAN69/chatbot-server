@@ -8,7 +8,7 @@ import type {
   UpdateApiKeyInput,
 } from '@chatbot/shared';
 import { api, ApiError } from '../api/client';
-import { cn } from '../utils/format';
+import { cn, formatPer1MTokens } from '../utils/format';
 import { useToast } from './Toast';
 
 interface KeyFormModalProps {
@@ -32,6 +32,20 @@ function parseOptionalInt(raw: string): number | null {
   const num = Number(trimmed);
   if (!Number.isInteger(num) || num <= 0) return Number.NaN;
   return num;
+}
+
+function parseOptionalUnitCost(raw: string): number | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const num = Number(trimmed);
+  if (!Number.isFinite(num) || num < 0 || num > 1) return Number.NaN;
+  return num;
+}
+
+function formatPlainUnitCost(value: number | null | undefined): string {
+  if (value === null || value === undefined || !Number.isFinite(value)) return '';
+  if (value === 0) return '0';
+  return value.toFixed(12).replace(/\.?0+$/, '');
 }
 
 const RPM_PRESETS: Array<{ label: string; value: string }> = [
@@ -76,6 +90,12 @@ export function KeyFormModal({
   const [maxTokensPerRequest, setMaxTokensPerRequest] = useState(
     initialKey?.maxTokensPerRequest?.toString() ?? ''
   );
+  const [inputCostPerToken, setInputCostPerToken] = useState(
+    formatPlainUnitCost(initialKey?.inputCostPerToken)
+  );
+  const [outputCostPerToken, setOutputCostPerToken] = useState(
+    formatPlainUnitCost(initialKey?.outputCostPerToken)
+  );
   const [allowedModelsText, setAllowedModelsText] = useState(
     initialKey?.allowedModels?.join(', ') ?? ''
   );
@@ -94,6 +114,8 @@ export function KeyFormModal({
     dailyTokenLimit.trim(),
     monthlyTokenLimit.trim(),
     maxTokensPerRequest.trim(),
+    inputCostPerToken.trim(),
+    outputCostPerToken.trim(),
     allowedModelsText.trim(),
     defaultModel.trim(),
     systemPrompt.trim(),
@@ -124,6 +146,8 @@ export function KeyFormModal({
     const parsedDailyTok = parseOptionalInt(dailyTokenLimit);
     const parsedMonthlyTok = parseOptionalInt(monthlyTokenLimit);
     const parsedMaxTok = parseOptionalInt(maxTokensPerRequest);
+    const parsedInputCost = parseOptionalUnitCost(inputCostPerToken);
+    const parsedOutputCost = parseOptionalUnitCost(outputCostPerToken);
 
     const invalidLimit = [
       ['RPM Limit', parsedRpm],
@@ -141,6 +165,18 @@ export function KeyFormModal({
       return;
     }
 
+    if (Number.isNaN(parsedInputCost)) {
+      setError('Input $/token must be between 0 and 1 or blank for global default.');
+      setAdvancedOpen(true);
+      return;
+    }
+
+    if (Number.isNaN(parsedOutputCost)) {
+      setError('Output $/token must be between 0 and 1 or blank for global default.');
+      setAdvancedOpen(true);
+      return;
+    }
+
     setSubmitting(true);
     try {
       if (mode === 'create') {
@@ -153,6 +189,8 @@ export function KeyFormModal({
           dailyTokenLimit: parsedDailyTok,
           monthlyTokenLimit: parsedMonthlyTok,
           maxTokensPerRequest: parsedMaxTok,
+          inputCostPerToken: parsedInputCost,
+          outputCostPerToken: parsedOutputCost,
           allowedModels: parseList(allowedModelsText),
           allowedOrigins: [],
           defaultModel: defaultModel.trim() || null,
@@ -173,6 +211,8 @@ export function KeyFormModal({
           dailyTokenLimit: parsedDailyTok,
           monthlyTokenLimit: parsedMonthlyTok,
           maxTokensPerRequest: parsedMaxTok,
+          inputCostPerToken: parsedInputCost,
+          outputCostPerToken: parsedOutputCost,
           allowedModels: parseList(allowedModelsText),
           allowedOrigins: initialKey.allowedOrigins ?? [],
           defaultModel: defaultModel.trim() || null,
@@ -425,6 +465,64 @@ export function KeyFormModal({
                           placeholder="4096"
                           className={`${inputCls} font-mono-num`}
                         />
+                      </div>
+                    </div>
+                  </section>
+
+                  {/* Custom Token Pricing */}
+                  <section className="space-y-2.5 border-t border-zinc-800/70 pt-3.5">
+                    <div className="flex items-center justify-between">
+                      <h3 className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+                        Custom Token Pricing
+                      </h3>
+                      <span className="text-[10px] text-zinc-500">Blank = global default</span>
+                    </div>
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <div>
+                        <label htmlFor="input-cost-per-token" className={labelCls}>
+                          Input $/token
+                        </label>
+                        <input
+                          id="input-cost-per-token"
+                          type="text"
+                          inputMode="decimal"
+                          value={inputCostPerToken}
+                          onChange={(e) => setInputCostPerToken(e.target.value)}
+                          placeholder="0.000003"
+                          className={`${inputCls} font-mono-num`}
+                        />
+                        {(() => {
+                          const parsed = parseOptionalUnitCost(inputCostPerToken);
+                          if (parsed === null || Number.isNaN(parsed)) return null;
+                          return (
+                            <p className="font-mono-num mt-1 text-[10px] text-zinc-500">
+                              = {formatPer1MTokens(parsed)}
+                            </p>
+                          );
+                        })()}
+                      </div>
+                      <div>
+                        <label htmlFor="output-cost-per-token" className={labelCls}>
+                          Output $/token
+                        </label>
+                        <input
+                          id="output-cost-per-token"
+                          type="text"
+                          inputMode="decimal"
+                          value={outputCostPerToken}
+                          onChange={(e) => setOutputCostPerToken(e.target.value)}
+                          placeholder="0.000015"
+                          className={`${inputCls} font-mono-num`}
+                        />
+                        {(() => {
+                          const parsed = parseOptionalUnitCost(outputCostPerToken);
+                          if (parsed === null || Number.isNaN(parsed)) return null;
+                          return (
+                            <p className="font-mono-num mt-1 text-[10px] text-zinc-500">
+                              = {formatPer1MTokens(parsed)}
+                            </p>
+                          );
+                        })()}
                       </div>
                     </div>
                   </section>

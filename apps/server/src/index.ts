@@ -1,5 +1,6 @@
 import { buildApp } from './app.js';
 import { ensureAdminUser } from './auth/bootstrap.js';
+import { verifyStaticEncryptionKey } from './auth/encryption-guard.js';
 import { config } from './config.js';
 import { runMigrations } from './db/migrate.js';
 import { closePool } from './db/pool.js';
@@ -9,6 +10,8 @@ async function main(): Promise<void> {
   if (applied.length > 0) {
     console.log(`[startup] Applied ${applied.length} migration(s): ${applied.join(', ')}`);
   }
+
+  await verifyStaticEncryptionKey(config);
 
   await ensureAdminUser(config);
 

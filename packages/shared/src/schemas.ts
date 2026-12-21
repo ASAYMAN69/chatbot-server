@@ -3,6 +3,7 @@ import { z } from 'zod';
 export const ApiKeyStatusSchema = z.enum(['live', 'paused', 'revoked']);
 
 const nullablePositiveInt = z.number().int().positive().max(1_000_000_000).nullable().optional();
+const nullableUnitCost = z.number().finite().min(0).max(1).nullable().optional();
 
 const stringArraySchema = z
   .array(z.string().trim().min(1).max(200))
@@ -14,6 +15,11 @@ export const LoginSchema = z.object({
   password: z.string().min(1).max(500),
 });
 
+export const UpdatePricingSchema = z.object({
+  defaultInputCostPerToken: z.number().finite().min(0).max(1),
+  defaultOutputCostPerToken: z.number().finite().min(0).max(1),
+});
+
 export const CreateApiKeySchema = z.object({
   name: z.string().trim().min(1).max(120),
   customerName: z.string().trim().max(120).optional().default(''),
@@ -23,6 +29,8 @@ export const CreateApiKeySchema = z.object({
   dailyTokenLimit: nullablePositiveInt,
   monthlyTokenLimit: nullablePositiveInt,
   maxTokensPerRequest: nullablePositiveInt,
+  inputCostPerToken: nullableUnitCost,
+  outputCostPerToken: nullableUnitCost,
   allowedModels: stringArraySchema.optional().default([]),
   allowedOrigins: stringArraySchema.optional().default([]),
   defaultModel: z.string().trim().max(120).nullable().optional(),
@@ -40,6 +48,8 @@ export const UpdateApiKeySchema = z.object({
   dailyTokenLimit: nullablePositiveInt,
   monthlyTokenLimit: nullablePositiveInt,
   maxTokensPerRequest: nullablePositiveInt,
+  inputCostPerToken: nullableUnitCost,
+  outputCostPerToken: nullableUnitCost,
   allowedModels: z.array(z.string().trim().min(1).max(200)).max(100).optional(),
   allowedOrigins: z.array(z.string().trim().min(1).max(200)).max(100).optional(),
   defaultModel: z.string().trim().max(120).nullable().optional(),
@@ -92,10 +102,22 @@ export const UsersQuerySchema = z.object({
   search: z.string().trim().max(200).optional(),
 });
 
+export const KeyUsageQuerySchema = z.object({
+  days: z.coerce.number().int().min(1).max(365).default(30),
+});
+
+export const KeyUsageRequestsQuerySchema = z.object({
+  page: z.coerce.number().int().positive().default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(25),
+});
+
 export type LoginInput = z.infer<typeof LoginSchema>;
+export type UpdatePricingInput = z.infer<typeof UpdatePricingSchema>;
 export type CreateApiKeyInput = z.infer<typeof CreateApiKeySchema>;
 export type UpdateApiKeyInput = z.infer<typeof UpdateApiKeySchema>;
 export type ChatRequestInput = z.infer<typeof ChatRequestSchema>;
 export type LogsQueryInput = z.infer<typeof LogsQuerySchema>;
 export type ConversationsQueryInput = z.infer<typeof ConversationsQuerySchema>;
 export type UsersQueryInput = z.infer<typeof UsersQuerySchema>;
+export type KeyUsageQueryInput = z.infer<typeof KeyUsageQuerySchema>;
+export type KeyUsageRequestsQueryInput = z.infer<typeof KeyUsageRequestsQuerySchema>;

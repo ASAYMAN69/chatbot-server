@@ -286,7 +286,14 @@ export const gatewayRoutes: FastifyPluginAsync<GatewayRouteOptions> = async (app
       corsOrigin: getHeaderString(req, 'origin'),
       onNonStreamResult: input.stream
         ? undefined
-        : ({ requestId, model: resolvedModel, replyText, inputTokens, outputTokens }) => ({
+        : ({
+            requestId,
+            model: resolvedModel,
+            replyText,
+            inputTokens,
+            outputTokens,
+            totalCostUsd,
+          }) => ({
             conversation_id: effectiveSessionId,
             request_id: requestId,
             model: resolvedModel,
@@ -294,6 +301,7 @@ export const gatewayRoutes: FastifyPluginAsync<GatewayRouteOptions> = async (app
             usage: {
               input_tokens: inputTokens,
               output_tokens: outputTokens,
+              cost_usd: totalCostUsd,
             },
           }),
     });

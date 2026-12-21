@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   ArrowRight,
   Clock,
+  DollarSign,
   KeyRound,
   MessageSquare,
   RefreshCw,
@@ -19,6 +20,7 @@ import {
   formatPercent,
   formatRelativeTime,
   formatShortDate,
+  formatUsd,
 } from '../utils/format';
 import { HttpStatusPill, KeyStatusBadge } from '../components/StatusBadge';
 
@@ -30,21 +32,30 @@ interface OverviewPageProps {
   onNavigateUsers: () => void;
 }
 
-type ChartMetric = 'requests' | 'tokens';
+type ChartMetric = 'requests' | 'tokens' | 'spend';
 
 function SevenDayChart({ data }: { data: DailySeriesPoint[] }) {
   const [metric, setMetric] = useState<ChartMetric>('requests');
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
 
-  const values = data.map((d) => (metric === 'requests' ? d.requests : d.tokens));
+  const values = data.map((d) =>
+    metric === 'requests' ? d.requests : metric === 'tokens' ? d.tokens : d.costUsd
+  );
   const rawMax = Math.max(...values, 0);
-  const maxVal = rawMax === 0 ? 10 : Math.ceil(rawMax * 1.15);
+  const maxVal =
+    metric === 'spend'
+      ? rawMax === 0
+        ? 1
+        : rawMax * 1.15
+      : rawMax === 0
+        ? 10
+        : Math.ceil(rawMax * 1.15);
 
   const width = 680;
   const height = 210;
   const padTop = 18;
   const padBottom = 30;
-  const padLeft = 52;
+  const padLeft = metric === 'spend' ? 62 : 52;
   const padRight = 16;
   const plotW = width - padLeft - padRight;
   const plotH = height - padTop - padBottom;
@@ -60,7 +71,7 @@ function SevenDayChart({ data }: { data: DailySeriesPoint[] }) {
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-xs font-semibold text-zinc-100">7-Day Traffic</h2>
         <div className="inline-flex rounded-md border border-zinc-800 bg-zinc-950 p-0.5">
-          {(['requests', 'tokens'] as const).map((m) => (
+          {(['requests', 'tokens', 'spend'] as const).map((m) => (
             <button
               key={m}
               type="button"
@@ -98,6 +109,10 @@ function SevenDayChart({ data }: { data: DailySeriesPoint[] }) {
               <span className="font-mono-num text-zinc-100">{formatNumber(hovered.tokens)}</span>
             </div>
             <div className="flex items-center justify-between gap-4">
+              <span className="text-zinc-400">Spend</span>
+              <span className="font-mono-num text-zinc-100">{formatUsd(hovered.costUsd)}</span>
+            </div>
+            <div className="flex items-center justify-between gap-4">
               <span className="text-zinc-400">Errors</span>
               <span
                 className={cn(
@@ -120,7 +135,7 @@ function SevenDayChart({ data }: { data: DailySeriesPoint[] }) {
         >
           {gridTicks.map((t) => {
             const y = padTop + plotH * (1 - t);
-            const labelVal = Math.round(maxVal * t);
+            const labelVal = maxVal * t;
             return (
               <g key={t}>
                 <line
@@ -138,14 +153,19 @@ function SevenDayChart({ data }: { data: DailySeriesPoint[] }) {
                   textAnchor="end"
                   className="fill-zinc-500 font-mono text-[10px]"
                 >
-                  {formatCompact(labelVal)}
+                  {metric === 'spend' ? formatUsd(labelVal) : formatCompact(Math.round(labelVal))}
                 </text>
               </g>
             );
           })}
 
           {data.map((point, idx) => {
-            const val = metric === 'requests' ? point.requests : point.tokens;
+            const val =
+              metric === 'requests'
+                ? point.requests
+                : metric === 'tokens'
+                  ? point.tokens
+                  : point.costUsd;
             const barH = Math.max(val > 0 ? 3 : 0, (val / maxVal) * plotH);
             const errH =
               metric === 'requests' && point.errors > 0
@@ -193,9 +213,13 @@ function SevenDayChart({ data }: { data: DailySeriesPoint[] }) {
                           ? isHovered
                             ? 'fill-emerald-400'
                             : 'fill-emerald-500/75'
-                          : isHovered
-                            ? 'fill-zinc-200'
-                            : 'fill-zinc-400/80'
+                          : metric === 'spend'
+                            ? isHovered
+                              ? 'fill-amber-300'
+                              : 'fill-amber-400/80'
+                            : isHovered
+                              ? 'fill-zinc-200'
+                              : 'fill-zinc-400/80'
                       )}
                     />
                     {errH > 0 && (
@@ -273,8 +297,8 @@ export function OverviewPage({
   if (loading) {
     return (
       <div className="mx-auto max-w-[1440px] space-y-5 p-4 sm:p-6">
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-6">
-          {Array.from({ length: 6 }).map((_, i) => (
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-7">
+          {Array.from({ length: 7 }).map((_, i) => (
             <div key={i} className="console-panel h-24 animate-pulse rounded-xl" />
           ))}
         </div>
@@ -351,7 +375,7 @@ export function OverviewPage({
       </div>
 
       {/* KPI Grid */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-6">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-7">
         <div className="console-panel rounded-xl p-4">
           <div className="text-[11px] text-zinc-400">Total Requests</div>
           <div className="font-mono-num mt-2 text-2xl font-semibold tracking-tight text-zinc-100">
@@ -376,6 +400,19 @@ export function OverviewPage({
           </div>
           <div className="font-mono-num mt-1 truncate text-[10px] text-zinc-500">
             {formatCompact(kpis.totalInputTokens)} in · {formatCompact(kpis.totalOutputTokens)} out
+          </div>
+        </div>
+
+        <div className="console-panel rounded-xl p-4">
+          <div className="flex items-center justify-between text-[11px] text-zinc-400">
+            <span>Total Spend</span>
+            <DollarSign className="h-3 w-3 text-amber-400" />
+          </div>
+          <div className="font-mono-num mt-2 text-2xl font-semibold tracking-tight text-zinc-100">
+            {formatUsd(kpis.totalCostUsd)}
+          </div>
+          <div className="font-mono-num mt-1 truncate text-[10px] text-zinc-500">
+            {formatUsd(kpis.cost24hUsd)} 24h
           </div>
         </div>
 
@@ -444,7 +481,8 @@ export function OverviewPage({
                     <th className="px-4 py-2 font-medium">Key</th>
                     <th className="px-3 py-2 font-medium">Status</th>
                     <th className="px-3 py-2 text-right font-medium">Req</th>
-                    <th className="px-4 py-2 text-right font-medium">Tokens</th>
+                    <th className="px-3 py-2 text-right font-medium">Tokens</th>
+                    <th className="px-4 py-2 text-right font-medium">Spend</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-zinc-800/60">
@@ -477,8 +515,11 @@ export function OverviewPage({
                           </div>
                         )}
                       </td>
-                      <td className="font-mono-num px-4 py-2.5 text-right text-zinc-400">
+                      <td className="font-mono-num px-3 py-2.5 text-right text-zinc-400">
                         {formatCompact(item.tokens)}
+                      </td>
+                      <td className="font-mono-num px-4 py-2.5 text-right whitespace-nowrap text-zinc-200">
+                        {formatUsd(item.costUsd)}
                       </td>
                     </tr>
                   ))}

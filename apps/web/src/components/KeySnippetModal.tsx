@@ -13,7 +13,7 @@ interface KeySnippetModalProps {
   onClose: () => void;
 }
 
-type SnippetTab = 'messages' | 'chat';
+type SnippetTab = 'messages' | 'chat' | 'usage';
 
 export function KeySnippetModal({
   keyId,
@@ -101,6 +101,14 @@ export function KeySnippetModal({
     "message": "Hello!",
     "model": "${modelName}"
   }'`,
+    },
+    usage: {
+      label: 'Usage',
+      code: `curl -sS ${origin}/v1/me \\
+  -H "x-api-key: ${displayKey}"
+
+curl -sS "${origin}/v1/usage?days=30" \\
+  -H "x-api-key: ${displayKey}"`,
     },
   };
 

@@ -29,6 +29,13 @@ const EnvSchema = z.object({
     .string()
     .trim()
     .regex(/^[0-9a-fA-F]{64}$/, 'ENCRYPTION_KEY must be a 64-character hex string (32 bytes)'),
+  ENCRYPTION_KEY_ID: z
+    .string()
+    .trim()
+    .min(1)
+    .max(32)
+    .refine((value) => !value.includes(':'), 'ENCRYPTION_KEY_ID must not contain ":"')
+    .default('v1'),
   UPSTREAM_BASE_URL: z.string().trim().url(),
   UPSTREAM_API_KEY: z.string().trim().min(1),
   UPSTREAM_ANTHROPIC_VERSION: z.string().trim().min(1).default('2023-06-01'),
@@ -60,6 +67,7 @@ export interface AppConfig {
   adminPassword: string;
   sessionSecret: string;
   encryptionKey: string;
+  encryptionKeyId: string;
   upstreamBaseUrl: string;
   upstreamApiKey: string;
   upstreamAnthropicVersion: string;
@@ -81,6 +89,7 @@ export const config: AppConfig = {
   adminPassword: env.ADMIN_PASSWORD,
   sessionSecret: env.SESSION_SECRET,
   encryptionKey: env.ENCRYPTION_KEY,
+  encryptionKeyId: env.ENCRYPTION_KEY_ID,
   upstreamBaseUrl: env.UPSTREAM_BASE_URL.replace(/\/+$/, ''),
   upstreamApiKey: env.UPSTREAM_API_KEY,
   upstreamAnthropicVersion: env.UPSTREAM_ANTHROPIC_VERSION,

@@ -11,6 +11,7 @@ import { ApiKeysPage } from './pages/ApiKeysPage';
 import { RequestsLogPage } from './pages/RequestsLogPage';
 import { ConversationsPage } from './pages/ConversationsPage';
 import { EndUsersPage } from './pages/EndUsersPage';
+import { SettingsPage } from './pages/SettingsPage';
 
 interface InspectorState {
   logId: string | null;
@@ -166,6 +167,8 @@ function ConsoleApp() {
         {activeTab === 'users' && (
           <EndUsersPage onViewConversations={navigateUserConversations} />
         )}
+
+        {activeTab === 'settings' && <SettingsPage />}
       </AppShell>
 
       <LogInspectorDrawer

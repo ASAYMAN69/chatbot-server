@@ -22,6 +22,7 @@ import {
   formatDateTime,
   formatNumber,
   formatRelativeTime,
+  formatUsd,
 } from '../utils/format';
 import { JsonBlock } from '../components/JsonBlock';
 
@@ -194,6 +195,7 @@ export function EndUsersPage({ onViewConversations }: EndUsersPageProps) {
                   <th className="px-3 py-2.5 text-right font-medium">Threads</th>
                   <th className="px-3 py-2.5 text-right font-medium">Requests</th>
                   <th className="px-3 py-2.5 text-right font-medium">Tokens</th>
+                  <th className="px-3 py-2.5 text-right font-medium">Spend</th>
                   <th className="px-3 py-2.5 text-right font-medium">First / Last Seen</th>
                   <th className="px-4 py-2.5 text-right font-medium">Action</th>
                 </tr>
@@ -231,6 +233,9 @@ export function EndUsersPage({ onViewConversations }: EndUsersPageProps) {
                     </td>
                     <td className="font-mono-num px-3 py-3 text-right align-top text-zinc-300">
                       {formatCompact(user.totalTokens)}
+                    </td>
+                    <td className="font-mono-num px-3 py-3 text-right align-top whitespace-nowrap text-zinc-200">
+                      {formatUsd(user.totalCostUsd)}
                     </td>
                     <td className="font-mono-num px-3 py-3 text-right align-top whitespace-nowrap text-[11px]">
                       <div
@@ -352,6 +357,12 @@ export function EndUsersPage({ onViewConversations }: EndUsersPageProps) {
                       <dt className="text-[11px] text-zinc-500">Total Tokens</dt>
                       <dd className="font-mono-num mt-0.5 text-zinc-200">
                         {formatNumber(detail.user.totalTokens)}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-[11px] text-zinc-500">Total Spend</dt>
+                      <dd className="font-mono-num mt-0.5 text-zinc-200">
+                        {formatUsd(detail.user.totalCostUsd)}
                       </dd>
                     </div>
                     <div>

@@ -26,6 +26,7 @@ import {
   formatLatency,
   formatNumber,
   formatRelativeTime,
+  formatUsd,
 } from '../utils/format';
 import { HttpStatusPill } from '../components/StatusBadge';
 import { extractInputText, extractOutputText } from '../components/LogInspectorDrawer';
@@ -279,6 +280,7 @@ export function ConversationsPage({
                       <div className="font-mono-num flex items-center gap-3 text-[10px] text-zinc-500">
                         <span>{formatNumber(conv.messageCount)} turns</span>
                         <span>{formatCompact(totalTok)} tok</span>
+                        <span className="text-zinc-400">{formatUsd(conv.totalCostUsd)}</span>
                       </div>
                     </button>
                   </li>
@@ -386,6 +388,12 @@ export function ConversationsPage({
                   <span className="text-zinc-500">out </span>
                   <span className="text-zinc-200">
                     {formatCompact(detail.conversation.totalOutputTokens)}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-zinc-500">cost </span>
+                  <span className="text-zinc-200">
+                    {formatUsd(detail.conversation.totalCostUsd)}
                   </span>
                 </div>
               </div>

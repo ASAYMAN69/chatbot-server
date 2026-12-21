@@ -14,6 +14,8 @@ export interface AuthenticatedApiKey {
   dailyTokenLimit: number | null;
   monthlyTokenLimit: number | null;
   maxTokensPerRequest: number | null;
+  inputCostPerToken: number | null;
+  outputCostPerToken: number | null;
   allowedModels: string[];
   allowedOrigins: string[];
   defaultModel: string | null;
@@ -128,11 +130,21 @@ interface ApiKeyDbRow {
   daily_token_limit: string | number | null;
   monthly_token_limit: string | number | null;
   max_tokens_per_request: number | null;
+  input_cost_per_token: string | number | null;
+  output_cost_per_token: string | number | null;
   allowed_models: string[] | null;
   allowed_origins: string[] | null;
   default_model: string | null;
   system_prompt: string | null;
   enforce_system_prompt: boolean;
+}
+
+function toNullableNumber(value: string | number | null | undefined): number | null {
+  if (value === null || value === undefined) {
+    return null;
+  }
+  const num = Number(value);
+  return Number.isFinite(num) ? num : null;
 }
 
 export type ResolveKeyResult =
@@ -169,8 +181,9 @@ export async function resolveApiKey(rawKey: string | null): Promise<ResolveKeyRe
     const res = await query<ApiKeyDbRow>(
       `SELECT id, name, customer_name, key_hash, status, rpm_limit,
               daily_request_limit, daily_token_limit, monthly_token_limit,
-              max_tokens_per_request, allowed_models, allowed_origins,
-              default_model, system_prompt, enforce_system_prompt
+              max_tokens_per_request, input_cost_per_token, output_cost_per_token,
+              allowed_models, allowed_origins, default_model, system_prompt,
+              enforce_system_prompt
        FROM api_keys
        WHERE key_hash = $1
        LIMIT 1`,
@@ -191,6 +204,8 @@ export async function resolveApiKey(rawKey: string | null): Promise<ResolveKeyRe
         dailyTokenLimit: row.daily_token_limit !== null ? Number(row.daily_token_limit) : null,
         monthlyTokenLimit: row.monthly_token_limit !== null ? Number(row.monthly_token_limit) : null,
         maxTokensPerRequest: row.max_tokens_per_request,
+        inputCostPerToken: toNullableNumber(row.input_cost_per_token),
+        outputCostPerToken: toNullableNumber(row.output_cost_per_token),
         allowedModels: row.allowed_models ?? [],
         allowedOrigins: row.allowed_origins ?? [],
         defaultModel: row.default_model,

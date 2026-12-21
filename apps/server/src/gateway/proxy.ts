@@ -7,6 +7,7 @@ import {
   recordApiRequest,
   truncatePreview,
 } from './logger.js';
+import { calculateTokenCosts, resolveEffectivePricing } from './pricing.js';
 
 export function buildGatewayCorsHeaders(origin: string | undefined): Record<string, string> {
   return {
@@ -69,6 +70,7 @@ export interface ProxyAnthropicParams {
     model: string;
     inputTokens: number;
     outputTokens: number;
+    totalCostUsd: number;
     replyText: string;
   }) => unknown;
 }
@@ -106,6 +108,51 @@ function extractUsageTokens(payload: Record<string, unknown>): {
     inputTokens: typeof rec.input_tokens === 'number' ? rec.input_tokens : 0,
     outputTokens: typeof rec.output_tokens === 'number' ? rec.output_tokens : 0,
   };
+}
+
+function roundCost(value: number): number {
+  return Number.isFinite(value) ? Number(value.toFixed(8)) : 0;
+}
+
+async function computeRequestCosts(
+  apiKey: AuthenticatedApiKey,
+  inputTokens: number,
+  outputTokens: number,
+): Promise<{
+  inputCostPerToken: number;
+  outputCostPerToken: number;
+  inputCostUsd: number;
+  outputCostUsd: number;
+  totalCostUsd: number;
+}> {
+  try {
+    const pricing = await resolveEffectivePricing(apiKey);
+    const costs = calculateTokenCosts(
+      inputTokens,
+      outputTokens,
+      pricing.inputCostPerToken,
+      pricing.outputCostPerToken,
+    );
+    return {
+      inputCostPerToken: pricing.inputCostPerToken,
+      outputCostPerToken: pricing.outputCostPerToken,
+      inputCostUsd: roundCost(costs.inputCostUsd),
+      outputCostUsd: roundCost(costs.outputCostUsd),
+      totalCostUsd: roundCost(costs.totalCostUsd),
+    };
+  } catch (err) {
+    console.warn(
+      '[gateway:proxy] Failed to resolve pricing for request:',
+      err instanceof Error ? err.message : err,
+    );
+    return {
+      inputCostPerToken: 0,
+      outputCostPerToken: 0,
+      inputCostUsd: 0,
+      outputCostUsd: 0,
+      totalCostUsd: 0,
+    };
+  }
 }
 
 export async function proxyAnthropicMessages(params: ProxyAnthropicParams): Promise<void> {
@@ -248,6 +295,8 @@ export async function proxyAnthropicMessages(params: ProxyAnthropicParams): Prom
       ? outputPreview || `Upstream returned HTTP ${upstreamRes.status}`
       : null;
 
+    const costs = await computeRequestCosts(apiKey, inputTokens, outputTokens);
+
     const requestId = await recordApiRequest({
       apiKeyId: apiKey.id,
       apiKeyNameSnapshot: apiKey.name,
@@ -264,6 +313,11 @@ export async function proxyAnthropicMessages(params: ProxyAnthropicParams): Prom
       outputTextPreview: outputPreview,
       inputTokens,
       outputTokens,
+      inputCostPerToken: costs.inputCostPerToken,
+      outputCostPerToken: costs.outputCostPerToken,
+      inputCostUsd: costs.inputCostUsd,
+      outputCostUsd: costs.outputCostUsd,
+      totalCostUsd: costs.totalCostUsd,
       latencyMs,
       clientIp,
       origin,
@@ -277,6 +331,7 @@ export async function proxyAnthropicMessages(params: ProxyAnthropicParams): Prom
         model: resolvedModel,
         inputTokens,
         outputTokens,
+        totalCostUsd: costs.totalCostUsd,
         replyText: extractAssistantText(parsedJson),
       });
       reply.code(upstreamRes.status).send(transformed);
@@ -478,6 +533,8 @@ export async function proxyAnthropicMessages(params: ProxyAnthropicParams): Prom
       ...(streamErrorMessage ? { error: { type: 'api_error', message: streamErrorMessage } } : {}),
     };
 
+    const costs = await computeRequestCosts(apiKey, inputTokens, outputTokens);
+
     await recordApiRequest({
       apiKeyId: apiKey.id,
       apiKeyNameSnapshot: apiKey.name,
@@ -494,6 +551,11 @@ export async function proxyAnthropicMessages(params: ProxyAnthropicParams): Prom
       outputTextPreview: truncatePreview(assembledText || streamErrorMessage || ''),
       inputTokens,
       outputTokens,
+      inputCostPerToken: costs.inputCostPerToken,
+      outputCostPerToken: costs.outputCostPerToken,
+      inputCostUsd: costs.inputCostUsd,
+      outputCostUsd: costs.outputCostUsd,
+      totalCostUsd: costs.totalCostUsd,
       latencyMs,
       clientIp,
       origin,
