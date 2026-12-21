@@ -31,7 +31,6 @@ export const healthRoutes: FastifyPluginAsync<HealthRouteOptions> = async (app, 
       schemaVersion = dbResult.schemaVersion;
     } catch (err) {
       dbError = formatErrorMessage(err);
-      app.log.warn({ err: dbError }, 'Health check database validation failed');
     }
 
     let gatewayPayload:
@@ -62,7 +61,6 @@ export const healthRoutes: FastifyPluginAsync<HealthRouteOptions> = async (app, 
         gatewayPayload = gwResult;
       } catch (err) {
         const gwError = formatErrorMessage(err);
-        app.log.warn({ err: gwError }, 'Health check upstream gateway validation failed');
         gatewayPayload = { ok: false, error: gwError };
       }
     }

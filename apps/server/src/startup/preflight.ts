@@ -224,25 +224,34 @@ export async function checkUpstreamGatewayHealth(
 export async function runStartupPreflight(
   cfg: AppConfig = defaultConfig,
 ): Promise<StartupPreflightResult> {
-  const database = await checkDatabaseHealth({
-    expectedAppVersion: APP_VERSION,
-    expectedSchemaVersion: REQUIRED_SCHEMA_VERSION,
-    encryptionKey: cfg.encryptionKey,
-  });
-  console.log(
-    `[preflight] Database OK (db=${database.database}, schema=v${database.schemaVersion}, app=${database.appVersion}, ${database.latencyMs}ms)`,
-  );
+  let database: DatabaseHealthResult;
+  try {
+    database = await checkDatabaseHealth({
+      expectedAppVersion: APP_VERSION,
+      expectedSchemaVersion: REQUIRED_SCHEMA_VERSION,
+      encryptionKey: cfg.encryptionKey,
+    });
+    console.log('db ok');
+  } catch (err) {
+    console.error('db failed', err instanceof Error ? (err.stack ?? err.message) : err);
+    console.error('shutting down');
+    throw err;
+  }
 
-  const gateway = await checkUpstreamGatewayHealth({
-    upstreamBaseUrl: cfg.upstreamBaseUrl,
-    upstreamApiKey: cfg.upstreamApiKey,
-    upstreamAnthropicVersion: cfg.upstreamAnthropicVersion,
-  });
-  setCachedGatewayHealth(gateway);
-  const modelsLabel = gateway.modelCount !== null ? `${gateway.modelCount} models` : 'models ok';
-  console.log(
-    `[preflight] Upstream gateway OK (HTTP ${gateway.status}, ${modelsLabel}, ${gateway.latencyMs}ms)`,
-  );
+  let gateway: GatewayHealthResult;
+  try {
+    gateway = await checkUpstreamGatewayHealth({
+      upstreamBaseUrl: cfg.upstreamBaseUrl,
+      upstreamApiKey: cfg.upstreamApiKey,
+      upstreamAnthropicVersion: cfg.upstreamAnthropicVersion,
+    });
+    setCachedGatewayHealth(gateway);
+    console.log('gateway ok');
+  } catch (err) {
+    console.error('gateway failed', err instanceof Error ? (err.stack ?? err.message) : err);
+    console.error('shutting down');
+    throw err;
+  }
 
   return { database, gateway };
 }

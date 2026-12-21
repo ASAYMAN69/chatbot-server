@@ -4,48 +4,62 @@ import { verifyStaticEncryptionKey } from './auth/encryption-guard.js';
 import { config } from './config.js';
 import { runMigrations } from './db/migrate.js';
 import { closePool } from './db/pool.js';
-import { formatErrorMessage, runStartupPreflight } from './startup/preflight.js';
+import { runStartupPreflight } from './startup/preflight.js';
 
 async function main(): Promise<void> {
-  const applied = await runMigrations();
-  if (applied.length > 0) {
-    console.log(`[startup] Applied ${applied.length} migration(s): ${applied.join(', ')}`);
-  }
-
-  await verifyStaticEncryptionKey(config);
-  await ensureAdminUser(config);
-  await runStartupPreflight(config);
-
-  const app = await buildApp();
-
-  let shuttingDown = false;
-  const shutdown = async (signal: string) => {
-    if (shuttingDown) return;
-    shuttingDown = true;
-    app.log.info(`Received ${signal}, shutting down gracefully...`);
+  let preflightLogged = false;
+  try {
     try {
-      await app.close();
-      await closePool();
-      process.exit(0);
+      await runMigrations();
+      await verifyStaticEncryptionKey(config);
+      await ensureAdminUser(config);
     } catch (err) {
-      app.log.error({ err }, 'Error during graceful shutdown');
-      process.exit(1);
+      preflightLogged = true;
+      console.error('db failed', err instanceof Error ? (err.stack ?? err.message) : err);
+      console.error('shutting down');
+      throw err;
     }
-  };
 
-  process.on('SIGINT', () => {
-    void shutdown('SIGINT');
-  });
-  process.on('SIGTERM', () => {
-    void shutdown('SIGTERM');
-  });
+    try {
+      await runStartupPreflight(config);
+    } catch (err) {
+      preflightLogged = true;
+      throw err;
+    }
 
-  await app.listen({ host: config.host, port: config.port });
-  app.log.info(`Server listening on http://${config.host}:${config.port}`);
+    const app = await buildApp();
+
+    let shuttingDown = false;
+    const shutdown = async () => {
+      if (shuttingDown) return;
+      shuttingDown = true;
+      try {
+        await app.close();
+        await closePool();
+        process.exit(0);
+      } catch (err) {
+        console.error('shutdown failed', err instanceof Error ? (err.stack ?? err.message) : err);
+        process.exit(1);
+      }
+    };
+
+    process.on('SIGINT', () => {
+      void shutdown();
+    });
+    process.on('SIGTERM', () => {
+      void shutdown();
+    });
+
+    await app.listen({ host: config.host, port: config.port });
+    console.log(`listening on http://${config.host}:${config.port}`);
+  } catch (err) {
+    if (!preflightLogged) {
+      console.error('startup failed', err instanceof Error ? (err.stack ?? err.message) : err);
+      console.error('shutting down');
+    }
+    await closePool().catch(() => undefined);
+    process.exit(1);
+  }
 }
 
-main().catch(async (err: unknown) => {
-  console.error('[startup] Fatal error:', formatErrorMessage(err));
-  await closePool().catch(() => undefined);
-  process.exit(1);
-});
+void main();

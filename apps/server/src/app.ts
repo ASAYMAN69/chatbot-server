@@ -15,17 +15,8 @@ export interface BuildAppOptions {
 }
 
 export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyInstance> {
-  const loggerConfig =
-    options.logger !== undefined
-      ? options.logger
-      : config.nodeEnv === 'test'
-        ? false
-        : config.nodeEnv === 'production'
-          ? { level: 'warn' }
-          : { level: 'info' };
-
   const app = Fastify({
-    logger: loggerConfig,
+    logger: options.logger ?? false,
     bodyLimit: config.bodyLimitBytes,
     trustProxy: true,
   });
