@@ -79,9 +79,6 @@ export function KeyFormModal({
   const [allowedModelsText, setAllowedModelsText] = useState(
     initialKey?.allowedModels?.join(', ') ?? ''
   );
-  const [allowedOriginsText, setAllowedOriginsText] = useState(
-    initialKey?.allowedOrigins?.join(', ') ?? ''
-  );
   const [defaultModel, setDefaultModel] = useState(initialKey?.defaultModel ?? '');
   const [systemPrompt, setSystemPrompt] = useState(initialKey?.systemPrompt ?? '');
   const [enforceSystemPrompt, setEnforceSystemPrompt] = useState(
@@ -98,7 +95,6 @@ export function KeyFormModal({
     monthlyTokenLimit.trim(),
     maxTokensPerRequest.trim(),
     allowedModelsText.trim(),
-    allowedOriginsText.trim(),
     defaultModel.trim(),
     systemPrompt.trim(),
     enforceSystemPrompt ? '1' : '',
@@ -158,7 +154,7 @@ export function KeyFormModal({
           monthlyTokenLimit: parsedMonthlyTok,
           maxTokensPerRequest: parsedMaxTok,
           allowedModels: parseList(allowedModelsText),
-          allowedOrigins: parseList(allowedOriginsText),
+          allowedOrigins: [],
           defaultModel: defaultModel.trim() || null,
           systemPrompt: systemPrompt.trim() ? systemPrompt : null,
           enforceSystemPrompt,
@@ -178,7 +174,7 @@ export function KeyFormModal({
           monthlyTokenLimit: parsedMonthlyTok,
           maxTokensPerRequest: parsedMaxTok,
           allowedModels: parseList(allowedModelsText),
-          allowedOrigins: parseList(allowedOriginsText),
+          allowedOrigins: initialKey.allowedOrigins ?? [],
           defaultModel: defaultModel.trim() || null,
           systemPrompt: systemPrompt.trim() ? systemPrompt : null,
           enforceSystemPrompt,
@@ -214,16 +210,9 @@ export function KeyFormModal({
         )}
       >
         <div className="flex items-center justify-between border-b border-zinc-800 px-5 py-4">
-          <div>
-            <h2 className="text-sm font-semibold text-zinc-100">
-              {mode === 'create' ? 'Create API Key' : `Edit API Key — ${initialKey?.name}`}
-            </h2>
-            <p className="mt-0.5 text-[11px] text-zinc-500">
-              {mode === 'create'
-                ? 'Name your key and pick a rate limit. Everything else has safe defaults.'
-                : `Prefix ${initialKey?.keyPrefix}… — changes take effect immediately.`}
-            </p>
-          </div>
+          <h2 className="text-sm font-semibold text-zinc-100">
+            {mode === 'create' ? 'Create API Key' : `Edit API Key — ${initialKey?.name}`}
+          </h2>
           <button
             type="button"
             onClick={onClose}
@@ -361,7 +350,7 @@ export function KeyFormModal({
                       {configuredAdvancedCount} configured
                     </span>
                   ) : (
-                    'Quotas, models, origins, prompt'
+                    'Optional'
                   )}
                 </span>
               </button>
@@ -440,25 +429,25 @@ export function KeyFormModal({
                     </div>
                   </section>
 
-                  {/* Models & Origins */}
+                  {/* Models */}
                   <section className="space-y-2.5 border-t border-zinc-800/70 pt-3.5">
                     <h3 className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
-                      Models & Origins
+                      Models
                     </h3>
-                    <div>
-                      <label htmlFor="default-model" className={labelCls}>
-                        Default Model
-                      </label>
-                      <input
-                        id="default-model"
-                        type="text"
-                        value={defaultModel}
-                        onChange={(e) => setDefaultModel(e.target.value)}
-                        placeholder="claude-sonnet-4-5"
-                        className={`${inputCls} font-mono`}
-                      />
-                    </div>
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <div>
+                        <label htmlFor="default-model" className={labelCls}>
+                          Default Model
+                        </label>
+                        <input
+                          id="default-model"
+                          type="text"
+                          value={defaultModel}
+                          onChange={(e) => setDefaultModel(e.target.value)}
+                          placeholder="claude-sonnet-4-5"
+                          className={`${inputCls} font-mono`}
+                        />
+                      </div>
                       <div>
                         <label htmlFor="allowed-models" className={labelCls}>
                           Allowed Models
@@ -469,19 +458,6 @@ export function KeyFormModal({
                           value={allowedModelsText}
                           onChange={(e) => setAllowedModelsText(e.target.value)}
                           placeholder="Comma or newline separated (blank = all)"
-                          className={`${inputCls} font-mono resize-none`}
-                        />
-                      </div>
-                      <div>
-                        <label htmlFor="allowed-origins" className={labelCls}>
-                          Allowed Origins
-                        </label>
-                        <textarea
-                          id="allowed-origins"
-                          rows={2}
-                          value={allowedOriginsText}
-                          onChange={(e) => setAllowedOriginsText(e.target.value)}
-                          placeholder="https://app.example.com (blank = any)"
                           className={`${inputCls} font-mono resize-none`}
                         />
                       </div>
@@ -501,7 +477,7 @@ export function KeyFormModal({
                           onChange={(e) => setEnforceSystemPrompt(e.target.checked)}
                           className="h-3.5 w-3.5 rounded border-zinc-700 bg-zinc-950 accent-zinc-100"
                         />
-                        <span>Enforce (override/prepend caller prompt)</span>
+                        <span>Enforce prompt</span>
                       </label>
                     </div>
                     <textarea
@@ -542,7 +518,7 @@ export function KeyFormModal({
                         rows={2}
                         value={notes}
                         onChange={(e) => setNotes(e.target.value)}
-                        placeholder="Contract details, contact email, notes..."
+                        placeholder="Notes..."
                         className={`${inputCls} resize-y`}
                       />
                     </div>

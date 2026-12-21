@@ -126,7 +126,7 @@ export function EndUsersPage({ onViewConversations }: EndUsersPageProps) {
               type="text"
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
-              placeholder="Search external user ID, name, or email…"
+              placeholder="Search user ID, name, or email…"
               className="w-full rounded-md border border-zinc-800 bg-zinc-950 py-1.5 pr-3 pl-8 text-xs text-zinc-100 placeholder-zinc-500 focus:border-zinc-600 focus:outline-none"
             />
           </div>
@@ -181,20 +181,14 @@ export function EndUsersPage({ onViewConversations }: EndUsersPageProps) {
         ) : !data || data.items.length === 0 ? (
           <div className="flex flex-col items-center justify-center px-6 py-16 text-center">
             <Users className="mb-2.5 h-7 w-7 text-zinc-700" />
-            <p className="text-sm font-medium text-zinc-300">No end users recorded yet</p>
-            <p className="mt-1 max-w-md text-xs text-zinc-500">
-              Send <code className="font-mono text-zinc-400">x-user-id</code> on{' '}
-              <code className="font-mono text-zinc-400">/v1/messages</code> or pass{' '}
-              <code className="font-mono text-zinc-400">user.id</code> in{' '}
-              <code className="font-mono text-zinc-400">/v1/chat</code> to build your customer directory.
-            </p>
+            <p className="text-sm font-medium text-zinc-300">No users yet</p>
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead className="border-b border-zinc-800/80 bg-zinc-950/60 text-[10px] uppercase tracking-wider text-zinc-500">
                 <tr>
-                  <th className="px-4 py-2.5 font-medium">External User ID</th>
+                  <th className="px-4 py-2.5 font-medium">User ID</th>
                   <th className="px-3 py-2.5 font-medium">Name / Email</th>
                   <th className="px-3 py-2.5 font-medium">API Key</th>
                   <th className="px-3 py-2.5 text-right font-medium">Threads</th>

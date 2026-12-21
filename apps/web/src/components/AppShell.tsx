@@ -18,39 +18,13 @@ export type NavTab = 'overview' | 'keys' | 'logs' | 'conversations' | 'users';
 const NAV_ITEMS: Array<{
   id: NavTab;
   label: string;
-  description: string;
   icon: React.ComponentType<{ className?: string }>;
 }> = [
-  {
-    id: 'overview',
-    label: 'Overview',
-    description: 'Traffic, token usage, latency & top keys',
-    icon: LayoutDashboard,
-  },
-  {
-    id: 'keys',
-    label: 'API Keys',
-    description: 'Issue keys, limits, model access & snippets',
-    icon: KeyRound,
-  },
-  {
-    id: 'logs',
-    label: 'API Logs',
-    description: 'Inspect gateway calls, payloads & errors',
-    icon: ScrollText,
-  },
-  {
-    id: 'conversations',
-    label: 'Conversations',
-    description: 'Multi-turn customer chat transcripts',
-    icon: MessageSquare,
-  },
-  {
-    id: 'users',
-    label: 'End Users',
-    description: 'Customer directory & usage rollups',
-    icon: Users,
-  },
+  { id: 'overview', label: 'Overview', icon: LayoutDashboard },
+  { id: 'keys', label: 'API Keys', icon: KeyRound },
+  { id: 'logs', label: 'API Logs', icon: ScrollText },
+  { id: 'conversations', label: 'Conversations', icon: MessageSquare },
+  { id: 'users', label: 'End Users', icon: Users },
 ];
 
 interface AppShellProps {
@@ -70,7 +44,6 @@ export function AppShell({
 }: AppShellProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const current = NAV_ITEMS.find((n) => n.id === activeTab) ?? NAV_ITEMS[0];
-  const host = typeof window !== 'undefined' ? window.location.host : 'localhost';
 
   function handleNav(tab: NavTab) {
     onSelectTab(tab);
@@ -86,9 +59,6 @@ export function AppShell({
         <div className="min-w-0 leading-tight">
           <div className="truncate text-[13px] font-semibold tracking-tight text-zinc-100">
             Gateway CRM
-          </div>
-          <div className="text-[10px] font-medium uppercase tracking-wider text-zinc-500">
-            Admin Console
           </div>
         </div>
       </div>
@@ -117,14 +87,6 @@ export function AppShell({
           );
         })}
       </nav>
-
-      <div className="border-t border-zinc-800/90 px-4 py-3">
-        <div className="flex items-center gap-2 text-[11px] text-zinc-400">
-          <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-          <span className="truncate">Single-origin gateway</span>
-        </div>
-        <div className="font-mono mt-1 truncate text-[10px] text-zinc-500">{host}</div>
-      </div>
     </div>
   );
 
@@ -168,21 +130,12 @@ export function AppShell({
             >
               <Menu className="h-4 w-4" />
             </button>
-            <div className="min-w-0">
-              <h1 className="truncate text-sm font-semibold tracking-tight text-zinc-100">
-                {current.label}
-              </h1>
-              <p className="hidden truncate text-[11px] text-zinc-500 sm:block">
-                {current.description}
-              </p>
-            </div>
+            <h1 className="truncate text-sm font-semibold tracking-tight text-zinc-100">
+              {current.label}
+            </h1>
           </div>
 
           <div className="flex items-center gap-2 sm:gap-3">
-            <span className="font-mono hidden items-center gap-1.5 rounded-md border border-zinc-800 bg-zinc-900/70 px-2.5 py-1 text-[11px] text-zinc-400 lg:inline-flex">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400/90" />
-              {host}
-            </span>
             <span className="inline-flex items-center rounded-md border border-zinc-800 bg-zinc-900/70 px-2.5 py-1 text-[11px] font-medium text-zinc-200">
               {admin.username}
             </span>

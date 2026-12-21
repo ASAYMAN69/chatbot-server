@@ -16,7 +16,7 @@ import {
   formatNumber,
   formatRelativeTime,
 } from '../utils/format';
-import { EndpointPill, HttpStatusPill } from '../components/StatusBadge';
+import { HttpStatusPill } from '../components/StatusBadge';
 
 interface RequestsLogPageProps {
   initialApiKeyId?: string;
@@ -31,7 +31,6 @@ const selectCls =
 export function RequestsLogPage({ initialApiKeyId = '', onOpenLog }: RequestsLogPageProps) {
   const [keys, setKeys] = useState<ApiKeySummary[]>([]);
   const [apiKeyId, setApiKeyId] = useState(initialApiKeyId);
-  const [endpoint, setEndpoint] = useState('');
   const [statusGroup, setStatusGroup] = useState<StatusGroup>('all');
   const [modelInput, setModelInput] = useState('');
   const [model, setModel] = useState('');
@@ -89,7 +88,6 @@ export function RequestsLogPage({ initialApiKeyId = '', onOpenLog }: RequestsLog
           page,
           pageSize,
           apiKeyId: apiKeyId || undefined,
-          endpoint: endpoint || undefined,
           statusGroup,
           model: model || undefined,
           search: search || undefined,
@@ -103,7 +101,7 @@ export function RequestsLogPage({ initialApiKeyId = '', onOpenLog }: RequestsLog
         setRefreshing(false);
       }
     },
-    [page, pageSize, apiKeyId, endpoint, statusGroup, model, search]
+    [page, pageSize, apiKeyId, statusGroup, model, search]
   );
 
   useEffect(() => {
@@ -132,12 +130,11 @@ export function RequestsLogPage({ initialApiKeyId = '', onOpenLog }: RequestsLog
   const total = data?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
   const hasActiveFilters = Boolean(
-    apiKeyId || endpoint || statusGroup !== 'all' || model || search
+    apiKeyId || statusGroup !== 'all' || model || search
   );
 
   function resetFilters() {
     setApiKeyId('');
-    setEndpoint('');
     setStatusGroup('all');
     setModelInput('');
     setModel('');
@@ -177,21 +174,6 @@ export function RequestsLogPage({ initialApiKeyId = '', onOpenLog }: RequestsLog
                 {k.name}
               </option>
             ))}
-          </select>
-
-          <select
-            aria-label="Filter by endpoint"
-            value={endpoint}
-            onChange={(e) => {
-              setEndpoint(e.target.value);
-              setPage(1);
-            }}
-            className={selectCls}
-          >
-            <option value="">All endpoints</option>
-            <option value="/v1/messages">/v1/messages</option>
-            <option value="/v1/chat">/v1/chat</option>
-            <option value="/v1/models">/v1/models</option>
           </select>
 
           <input
@@ -296,12 +278,14 @@ export function RequestsLogPage({ initialApiKeyId = '', onOpenLog }: RequestsLog
           </div>
         ) : !data || data.items.length === 0 ? (
           <div className="flex flex-col items-center justify-center px-6 py-16 text-center">
-            <p className="text-sm font-medium text-zinc-300">No matching requests</p>
-            <p className="mt-1 text-xs text-zinc-500">
-              {hasActiveFilters
-                ? 'Try clearing or loosening your filters.'
-                : 'Gateway requests will appear here as soon as clients call /v1/* endpoints.'}
+            <p className="text-sm font-medium text-zinc-300">
+              {hasActiveFilters ? 'No matching requests' : 'No requests yet.'}
             </p>
+            {hasActiveFilters && (
+              <p className="mt-1 text-xs text-zinc-500">
+                Try clearing or loosening your filters.
+              </p>
+            )}
           </div>
         ) : (
           <div className="overflow-x-auto">
@@ -310,7 +294,6 @@ export function RequestsLogPage({ initialApiKeyId = '', onOpenLog }: RequestsLog
                 <tr>
                   <th className="px-3.5 py-2.5 font-medium">Time</th>
                   <th className="px-2.5 py-2.5 font-medium">Status</th>
-                  <th className="px-2.5 py-2.5 font-medium">Endpoint</th>
                   <th className="px-2.5 py-2.5 font-medium">Key / Model</th>
                   <th className="px-2.5 py-2.5 font-medium">Input / Output Preview</th>
                   <th className="px-2.5 py-2.5 text-right font-medium">Tokens</th>
@@ -333,16 +316,6 @@ export function RequestsLogPage({ initialApiKeyId = '', onOpenLog }: RequestsLog
                     </td>
                     <td className="px-2.5 py-2.5 align-top">
                       <HttpStatusPill code={row.statusCode} />
-                    </td>
-                    <td className="px-2.5 py-2.5 align-top">
-                      <div className="flex items-center gap-1.5">
-                        <EndpointPill endpoint={row.endpoint} />
-                        {row.stream && (
-                          <span className="font-mono rounded border border-zinc-800 bg-zinc-900 px-1 py-0.5 text-[9px] uppercase text-zinc-400">
-                            sse
-                          </span>
-                        )}
-                      </div>
                     </td>
                     <td className="px-2.5 py-2.5 align-top">
                       <div className="max-w-[155px] truncate font-medium text-zinc-200">
