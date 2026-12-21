@@ -135,10 +135,12 @@ jobs:
           HEALTH=$(curl -sf http://127.0.0.1:3000/healthz)
           echo "healthz: $HEALTH"
           echo "$HEALTH" | grep -q '"ok":true'
-          echo "$HEALTH" | grep -q '"schemaMatch":true'
-          echo "$HEALTH" | grep -q '"appVersion":"1.2.0"'
-          echo "$HEALTH" | grep -q '"schemaVersion":3'
+          echo "$HEALTH" | grep -q '"db":"connected"'
           echo "$HEALTH" | grep -q '"gateway":{"ok":true'
+          if echo "$HEALTH" | grep -qE '"(appVersion|schemaVersion|schemaMatch|dbError)"'; then
+            echo "ERROR: /healthz exposed system fields: $HEALTH"
+            exit 1
+          fi
 
           ROOT_HTML=$(curl -sf http://127.0.0.1:3000/)
           echo "$ROOT_HTML" | grep -q '<div id="root">'

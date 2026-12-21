@@ -5,32 +5,11 @@ export interface AdminUser {
   username: string;
 }
 
-export interface PricingSettings {
-  defaultInputCostPerToken: number;
-  defaultOutputCostPerToken: number;
-  updatedAt: string;
-}
-
 export interface MigrationRecord {
   name: string;
   schemaVersion: number | null;
   appVersion: string | null;
   appliedAt: string;
-}
-
-export interface SystemStatus {
-  appVersion: string;
-  schemaVersion: number;
-  requiredSchemaVersion: number;
-  encryptionKeyId: string;
-  encryptionKeyFingerprintPrefix: string;
-  encryptionVerified: boolean;
-  migrations: MigrationRecord[];
-}
-
-export interface AdminSettingsResponse {
-  pricing: PricingSettings;
-  system: SystemStatus;
 }
 
 export interface ApiKeySummary {
@@ -44,8 +23,8 @@ export interface ApiKeySummary {
   dailyTokenLimit: number | null;
   monthlyTokenLimit: number | null;
   maxTokensPerRequest: number | null;
-  inputCostPerToken: number | null;
-  outputCostPerToken: number | null;
+  inputCostPerToken: number;
+  outputCostPerToken: number;
   allowedModels: string[];
   allowedOrigins: string[];
   defaultModel: string | null;
@@ -142,7 +121,7 @@ export interface EffectivePricing {
   outputCostPerToken: number;
   inputCostPer1MTokens: number;
   outputCostPer1MTokens: number;
-  source: 'global' | 'custom';
+  source: 'key';
 }
 
 export interface KeyAccountInfo {

@@ -14,8 +14,8 @@ export interface AuthenticatedApiKey {
   dailyTokenLimit: number | null;
   monthlyTokenLimit: number | null;
   maxTokensPerRequest: number | null;
-  inputCostPerToken: number | null;
-  outputCostPerToken: number | null;
+  inputCostPerToken: number;
+  outputCostPerToken: number;
   allowedModels: string[];
   allowedOrigins: string[];
   defaultModel: string | null;
@@ -130,21 +130,13 @@ interface ApiKeyDbRow {
   daily_token_limit: string | number | null;
   monthly_token_limit: string | number | null;
   max_tokens_per_request: number | null;
-  input_cost_per_token: string | number | null;
-  output_cost_per_token: string | number | null;
+  input_cost_per_token: string | number;
+  output_cost_per_token: string | number;
   allowed_models: string[] | null;
   allowed_origins: string[] | null;
   default_model: string | null;
   system_prompt: string | null;
   enforce_system_prompt: boolean;
-}
-
-function toNullableNumber(value: string | number | null | undefined): number | null {
-  if (value === null || value === undefined) {
-    return null;
-  }
-  const num = Number(value);
-  return Number.isFinite(num) ? num : null;
 }
 
 export type ResolveKeyResult =
@@ -204,8 +196,8 @@ export async function resolveApiKey(rawKey: string | null): Promise<ResolveKeyRe
         dailyTokenLimit: row.daily_token_limit !== null ? Number(row.daily_token_limit) : null,
         monthlyTokenLimit: row.monthly_token_limit !== null ? Number(row.monthly_token_limit) : null,
         maxTokensPerRequest: row.max_tokens_per_request,
-        inputCostPerToken: toNullableNumber(row.input_cost_per_token),
-        outputCostPerToken: toNullableNumber(row.output_cost_per_token),
+        inputCostPerToken: Number(row.input_cost_per_token),
+        outputCostPerToken: Number(row.output_cost_per_token),
         allowedModels: row.allowed_models ?? [],
         allowedOrigins: row.allowed_origins ?? [],
         defaultModel: row.default_model,

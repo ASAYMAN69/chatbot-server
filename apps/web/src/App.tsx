@@ -9,7 +9,6 @@ import { LoginPage } from './pages/LoginPage';
 import { OverviewPage } from './pages/OverviewPage';
 import { ApiKeysPage } from './pages/ApiKeysPage';
 import { RequestsLogPage } from './pages/RequestsLogPage';
-import { SettingsPage } from './pages/SettingsPage';
 
 interface InspectorState {
   logId: string | null;
@@ -114,8 +113,6 @@ function ConsoleApp() {
         {activeTab === 'logs' && (
           <RequestsLogPage initialApiKeyId={logsApiKeyFilter} onOpenLog={openLogById} />
         )}
-
-        {activeTab === 'settings' && <SettingsPage />}
       </AppShell>
 
       <LogInspectorDrawer

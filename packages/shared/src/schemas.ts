@@ -3,7 +3,7 @@ import { z } from 'zod';
 export const ApiKeyStatusSchema = z.enum(['live', 'paused', 'revoked']);
 
 const nullablePositiveInt = z.number().int().positive().max(1_000_000_000).nullable().optional();
-const nullableUnitCost = z.number().finite().min(0).max(1).nullable().optional();
+const unitCost = z.number().finite().min(0).max(1);
 
 const stringArraySchema = z
   .array(z.string().trim().min(1).max(200))
@@ -12,11 +12,6 @@ const stringArraySchema = z
 
 export const LoginSchema = z.object({
   password: z.string().min(1).max(500),
-});
-
-export const UpdatePricingSchema = z.object({
-  defaultInputCostPerToken: z.number().finite().min(0).max(1),
-  defaultOutputCostPerToken: z.number().finite().min(0).max(1),
 });
 
 export const CreateApiKeySchema = z.object({
@@ -28,8 +23,8 @@ export const CreateApiKeySchema = z.object({
   dailyTokenLimit: nullablePositiveInt,
   monthlyTokenLimit: nullablePositiveInt,
   maxTokensPerRequest: nullablePositiveInt,
-  inputCostPerToken: nullableUnitCost,
-  outputCostPerToken: nullableUnitCost,
+  inputCostPerToken: unitCost,
+  outputCostPerToken: unitCost,
   allowedModels: stringArraySchema.optional().default([]),
   allowedOrigins: stringArraySchema.optional().default([]),
   defaultModel: z.string().trim().max(120).nullable().optional(),
@@ -47,8 +42,8 @@ export const UpdateApiKeySchema = z.object({
   dailyTokenLimit: nullablePositiveInt,
   monthlyTokenLimit: nullablePositiveInt,
   maxTokensPerRequest: nullablePositiveInt,
-  inputCostPerToken: nullableUnitCost,
-  outputCostPerToken: nullableUnitCost,
+  inputCostPerToken: unitCost.optional(),
+  outputCostPerToken: unitCost.optional(),
   allowedModels: z.array(z.string().trim().min(1).max(200)).max(100).optional(),
   allowedOrigins: z.array(z.string().trim().min(1).max(200)).max(100).optional(),
   defaultModel: z.string().trim().max(120).nullable().optional(),
@@ -87,7 +82,6 @@ export const KeyUsageRequestsQuerySchema = z.object({
 });
 
 export type LoginInput = z.infer<typeof LoginSchema>;
-export type UpdatePricingInput = z.infer<typeof UpdatePricingSchema>;
 export type CreateApiKeyInput = z.infer<typeof CreateApiKeySchema>;
 export type UpdateApiKeyInput = z.infer<typeof UpdateApiKeySchema>;
 export type ChatRequestInput = z.infer<typeof ChatRequestSchema>;
