@@ -18,7 +18,6 @@ import { verifyStaticEncryptionKey } from '../src/auth/encryption-guard.js';
 import { config } from '../src/config.js';
 import { runMigrations } from '../src/db/migrate.js';
 import { closePool, query } from '../src/db/pool.js';
-import { invalidatePricingCache } from '../src/gateway/pricing.js';
 import {
   checkDatabaseHealth,
   checkUpstreamGatewayHealth,
@@ -47,23 +46,11 @@ describe('API Gateway + Admin CRM integration', () => {
   const createdKeyIds: string[] = [];
   const createdRequestIds: string[] = [];
   const testTag = `itest-${Date.now()}`;
-  let originalPricing: {
-    default_input_cost_per_token: string | number;
-    default_output_cost_per_token: string | number;
-  } | null = null;
 
   before(async () => {
     await runMigrations();
     await verifyStaticEncryptionKey(config);
     await ensureAdminUser(config);
-
-    const pricingRes = await query<{
-      default_input_cost_per_token: string | number;
-      default_output_cost_per_token: string | number;
-    }>(
-      'SELECT default_input_cost_per_token, default_output_cost_per_token FROM pricing_settings WHERE id = 1 LIMIT 1',
-    );
-    originalPricing = pricingRes.rows[0] ?? null;
 
     mockServer = http.createServer(async (req, res) => {
       const chunks: Buffer[] = [];
@@ -224,21 +211,6 @@ describe('API Gateway + Admin CRM integration', () => {
         await query('DELETE FROM api_keys WHERE id = ANY($1::uuid[])', [createdKeyIds]);
       }
       await query('DELETE FROM api_requests WHERE api_key_name_snapshot LIKE $1', [`${testTag}%`]);
-
-      if (originalPricing) {
-        await query(
-          `UPDATE pricing_settings
-           SET default_input_cost_per_token = $1,
-               default_output_cost_per_token = $2,
-               updated_at = now()
-           WHERE id = 1`,
-          [
-            originalPricing.default_input_cost_per_token,
-            originalPricing.default_output_cost_per_token,
-          ],
-        );
-        invalidatePricingCache();
-      }
     } finally {
       await app?.close();
       await new Promise<void>((resolve) => mockServer?.close(() => resolve()));
@@ -292,6 +264,8 @@ describe('API Gateway + Admin CRM integration', () => {
         allowedModels: ['claude-sonnet-4-5'],
         systemPrompt: 'Always be concise.',
         enforceSystemPrompt: true,
+        inputCostPerToken: 0.00001,
+        outputCostPerToken: 0.00002,
       }),
     });
     assert.equal(createRes.status, 201);
@@ -475,7 +449,12 @@ describe('API Gateway + Admin CRM integration', () => {
     const createRes = await fetch(`${appUrl}/api/admin/keys`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', cookie: adminCookie },
-      body: JSON.stringify({ name: `${testTag}-rpm`, rpmLimit: 2 }),
+      body: JSON.stringify({
+        name: `${testTag}-rpm`,
+        rpmLimit: 2,
+        inputCostPerToken: 0.00001,
+        outputCostPerToken: 0.00002,
+      }),
     });
     assert.equal(createRes.status, 201);
     const { key, secretKey } = (await createRes.json()) as {
@@ -550,19 +529,22 @@ describe('API Gateway + Admin CRM integration', () => {
     assert.equal(logData.log.apiKeyName, `${testTag}-primary`);
   });
 
-  it('10. GET /healthz returns appVersion and schemaVersion', async () => {
+  it('10. GET /healthz returns liveness only (no version/schema/system exposure)', async () => {
     const res = await fetch(`${appUrl}/healthz`);
     assert.equal(res.status, 200);
     const body = (await res.json()) as {
       ok: boolean;
       db: string;
-      appVersion: string;
-      schemaVersion: number;
+      gateway: { ok: boolean };
     };
     assert.equal(body.ok, true);
     assert.equal(body.db, 'connected');
-    assert.equal(body.appVersion, APP_VERSION);
-    assert.equal(body.schemaVersion, REQUIRED_SCHEMA_VERSION);
+    assert.equal(body.gateway.ok, true);
+    const keys = Object.keys(body);
+    assert.ok(!keys.includes('appVersion'));
+    assert.ok(!keys.includes('schemaVersion'));
+    assert.ok(!keys.includes('schemaMatch'));
+    assert.ok(!keys.includes('dbError'));
   });
 
   it('11. system_metadata and schema_migrations checksums match disk files', async () => {
@@ -631,78 +613,59 @@ describe('API Gateway + Admin CRM integration', () => {
     );
   });
 
-  it('13. pricing settings, custom key override, key portal endpoints, and auth separation', async () => {
-    // Update global pricing to easy-to-verify rates
-    const globalInputRate = 0.00001; // $10 / 1M
-    const globalOutputRate = 0.00002; // $20 / 1M
-    const patchPricingRes = await fetch(`${appUrl}/api/admin/settings/pricing`, {
-      method: 'PATCH',
-      headers: { 'content-type': 'application/json', cookie: adminCookie },
-      body: JSON.stringify({
-        defaultInputCostPerToken: globalInputRate,
-        defaultOutputCostPerToken: globalOutputRate,
-      }),
-    });
-    assert.equal(patchPricingRes.status, 200);
-    const patchedPricing = (await patchPricingRes.json()) as {
-      pricing: { defaultInputCostPerToken: number; defaultOutputCostPerToken: number };
-    };
-    assert.equal(patchedPricing.pricing.defaultInputCostPerToken, globalInputRate);
-    assert.equal(patchedPricing.pricing.defaultOutputCostPerToken, globalOutputRate);
-
-    // Verify GET /api/admin/settings never exposes raw ENCRYPTION_KEY
-    const settingsRes = await fetch(`${appUrl}/api/admin/settings`, {
+  it('13. per-key pricing, key portal endpoints, auth separation, and settings routes closed', async () => {
+    // Settings endpoints are removed entirely (404) — no global/system exposure
+    const settingsGetRes = await fetch(`${appUrl}/api/admin/settings`, {
       headers: { cookie: adminCookie },
     });
-    assert.equal(settingsRes.status, 200);
-    const settingsRaw = await settingsRes.text();
-    assert.ok(!settingsRaw.includes(config.encryptionKey));
-    const settings = JSON.parse(settingsRaw) as {
-      pricing: { defaultInputCostPerToken: number; defaultOutputCostPerToken: number };
-      system: {
-        appVersion: string;
-        schemaVersion: number;
-        requiredSchemaVersion: number;
-        encryptionKeyFingerprintPrefix: string;
-        encryptionVerified: boolean;
-        migrations: unknown[];
-      };
-    };
-    assert.equal(settings.system.appVersion, APP_VERSION);
-    assert.equal(settings.system.requiredSchemaVersion, REQUIRED_SCHEMA_VERSION);
-    assert.equal(settings.system.encryptionVerified, true);
-    assert.equal(settings.system.encryptionKeyFingerprintPrefix.length, 16);
-    assert.ok(settings.system.migrations.length >= 2);
+    assert.equal(settingsGetRes.status, 404);
+    const settingsPatchRes = await fetch(`${appUrl}/api/admin/settings/pricing`, {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json', cookie: adminCookie },
+      body: JSON.stringify({ defaultInputCostPerToken: 0.00001, defaultOutputCostPerToken: 0.00002 }),
+    });
+    assert.equal(settingsPatchRes.status, 404);
 
-    // Create Key A (global pricing) and Key B (custom pricing override)
+    const keyAInputRate = 0.00001; // $10 / 1M
+    const keyAOutputRate = 0.00002; // $20 / 1M
     const createKeyARes = await fetch(`${appUrl}/api/admin/keys`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', cookie: adminCookie },
       body: JSON.stringify({
-        name: `${testTag}-global-key`,
+        name: `${testTag}-key-a`,
         dailyRequestLimit: 10,
         dailyTokenLimit: 1000,
         monthlyTokenLimit: 5000,
+        inputCostPerToken: keyAInputRate,
+        outputCostPerToken: keyAOutputRate,
       }),
     });
     assert.equal(createKeyARes.status, 201);
     const keyA = (await createKeyARes.json()) as { key: { id: string }; secretKey: string };
     createdKeyIds.push(keyA.key.id);
 
-    const customInputRate = 0.0001; // $100 / 1M
-    const customOutputRate = 0.0005; // $500 / 1M
+    const keyBInputRate = 0.0001; // $100 / 1M
+    const keyBOutputRate = 0.0005; // $500 / 1M
     const createKeyBRes = await fetch(`${appUrl}/api/admin/keys`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', cookie: adminCookie },
       body: JSON.stringify({
-        name: `${testTag}-custom-key`,
-        inputCostPerToken: customInputRate,
-        outputCostPerToken: customOutputRate,
+        name: `${testTag}-key-b`,
+        inputCostPerToken: keyBInputRate,
+        outputCostPerToken: keyBOutputRate,
       }),
     });
     assert.equal(createKeyBRes.status, 201);
     const keyB = (await createKeyBRes.json()) as { key: { id: string }; secretKey: string };
     createdKeyIds.push(keyB.key.id);
+
+    // Creating a key without per-key pricing is rejected
+    const missingPricingRes = await fetch(`${appUrl}/api/admin/keys`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', cookie: adminCookie },
+      body: JSON.stringify({ name: `${testTag}-no-pricing` }),
+    });
+    assert.equal(missingPricingRes.status, 400);
 
     // Verify stored key_encrypted uses versioned HKDF format
     const encRes = await query<{ key_encrypted: string; encryption_key_id: string }>(
@@ -716,7 +679,7 @@ describe('API Gateway + Admin CRM integration', () => {
     const chatARes = await fetch(`${appUrl}/v1/chat`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-api-key': keyA.secretKey },
-      body: JSON.stringify({ message: 'Pricing test global' }),
+      body: JSON.stringify({ message: 'Pricing test key A' }),
     });
     assert.equal(chatARes.status, 200);
     const chatA = (await chatARes.json()) as {
@@ -724,18 +687,16 @@ describe('API Gateway + Admin CRM integration', () => {
       usage: { input_tokens: number; output_tokens: number; cost_usd: number };
     };
     createdRequestIds.push(chatA.request_id);
-    const expectedGlobalInputUsd = Number((13 * globalInputRate).toFixed(8));
-    const expectedGlobalOutputUsd = Number((9 * globalOutputRate).toFixed(8));
-    const expectedGlobalTotalUsd = Number(
-      (expectedGlobalInputUsd + expectedGlobalOutputUsd).toFixed(8),
-    );
-    assert.equal(chatA.usage.cost_usd, expectedGlobalTotalUsd);
+    const expectedAInputUsd = Number((13 * keyAInputRate).toFixed(8));
+    const expectedAOutputUsd = Number((9 * keyAOutputRate).toFixed(8));
+    const expectedATotalUsd = Number((expectedAInputUsd + expectedAOutputUsd).toFixed(8));
+    assert.equal(chatA.usage.cost_usd, expectedATotalUsd);
 
-    // Call /v1/chat with Key B (mock returns input_tokens=13, output_tokens=9)
+    // Call /v1/chat with Key B
     const chatBRes = await fetch(`${appUrl}/v1/chat`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-api-key': keyB.secretKey },
-      body: JSON.stringify({ message: 'Pricing test custom' }),
+      body: JSON.stringify({ message: 'Pricing test key B' }),
     });
     assert.equal(chatBRes.status, 200);
     const chatB = (await chatBRes.json()) as {
@@ -743,14 +704,12 @@ describe('API Gateway + Admin CRM integration', () => {
       usage: { input_tokens: number; output_tokens: number; cost_usd: number };
     };
     createdRequestIds.push(chatB.request_id);
-    const expectedCustomInputUsd = Number((13 * customInputRate).toFixed(8));
-    const expectedCustomOutputUsd = Number((9 * customOutputRate).toFixed(8));
-    const expectedCustomTotalUsd = Number(
-      (expectedCustomInputUsd + expectedCustomOutputUsd).toFixed(8),
-    );
-    assert.equal(chatB.usage.cost_usd, expectedCustomTotalUsd);
+    const expectedBInputUsd = Number((13 * keyBInputRate).toFixed(8));
+    const expectedBOutputUsd = Number((9 * keyBOutputRate).toFixed(8));
+    const expectedBTotalUsd = Number((expectedBInputUsd + expectedBOutputUsd).toFixed(8));
+    assert.equal(chatB.usage.cost_usd, expectedBTotalUsd);
 
-    // Verify stored costs in api_requests
+    // Verify stored costs in api_requests per key
     const reqARow = await query<{
       input_cost_usd: string;
       output_cost_usd: string;
@@ -758,15 +717,15 @@ describe('API Gateway + Admin CRM integration', () => {
     }>('SELECT input_cost_usd, output_cost_usd, total_cost_usd FROM api_requests WHERE id = $1', [
       chatA.request_id,
     ]);
-    assert.equal(Number(reqARow.rows[0]?.input_cost_usd), expectedGlobalInputUsd);
-    assert.equal(Number(reqARow.rows[0]?.output_cost_usd), expectedGlobalOutputUsd);
-    assert.equal(Number(reqARow.rows[0]?.total_cost_usd), expectedGlobalTotalUsd);
+    assert.equal(Number(reqARow.rows[0]?.input_cost_usd), expectedAInputUsd);
+    assert.equal(Number(reqARow.rows[0]?.output_cost_usd), expectedAOutputUsd);
+    assert.equal(Number(reqARow.rows[0]?.total_cost_usd), expectedATotalUsd);
 
     const reqBRow = await query<{ total_cost_usd: string }>(
       'SELECT total_cost_usd FROM api_requests WHERE id = $1',
       [chatB.request_id],
     );
-    assert.equal(Number(reqBRow.rows[0]?.total_cost_usd), expectedCustomTotalUsd);
+    assert.equal(Number(reqBRow.rows[0]?.total_cost_usd), expectedBTotalUsd);
 
     // Auth separation checks
     const [adminOnMe, adminOnUsage, keyOnSettings] = await Promise.all([
@@ -776,7 +735,7 @@ describe('API Gateway + Admin CRM integration', () => {
     ]);
     assert.equal(adminOnMe.status, 401);
     assert.equal(adminOnUsage.status, 401);
-    assert.equal(keyOnSettings.status, 401);
+    assert.equal(keyOnSettings.status, 404);
 
     // Call Key Portal endpoints and confirm zero inflation of api_requests
     const [meARes, usageARes, reqsARes, meBRes, usageBRes] = await Promise.all([
@@ -791,7 +750,7 @@ describe('API Gateway + Admin CRM integration', () => {
 
     assert.equal(meARes.status, 200);
     const meA = (await meARes.json()) as {
-      pricing: { source: string; inputCostPerToken: number };
+      pricing: { source: string; inputCostPerToken: number; outputCostPerToken: number };
       currentQuota: {
         requestsToday: number;
         tokensToday: number;
@@ -801,11 +760,12 @@ describe('API Gateway + Admin CRM integration', () => {
         remainingMonthlyTokens: number | null;
       };
     };
-    assert.equal(meA.pricing.source, 'global');
-    assert.equal(meA.pricing.inputCostPerToken, globalInputRate);
+    assert.equal(meA.pricing.source, 'key');
+    assert.equal(meA.pricing.inputCostPerToken, keyAInputRate);
+    assert.equal(meA.pricing.outputCostPerToken, keyAOutputRate);
     assert.equal(meA.currentQuota.requestsToday, 1);
     assert.equal(meA.currentQuota.tokensToday, 22);
-    assert.equal(meA.currentQuota.costTodayUsd, expectedGlobalTotalUsd);
+    assert.equal(meA.currentQuota.costTodayUsd, expectedATotalUsd);
     assert.equal(meA.currentQuota.remainingDailyRequests, 9);
     assert.equal(meA.currentQuota.remainingDailyTokens, 978);
     assert.equal(meA.currentQuota.remainingMonthlyTokens, 4978);
@@ -820,9 +780,9 @@ describe('API Gateway + Admin CRM integration', () => {
     assert.equal(usageA.periodDays, 7);
     assert.equal(usageA.dailySeries.length, 7);
     assert.equal(usageA.totals.totalRequests, 1);
-    assert.equal(usageA.totals.totalCostUsd, expectedGlobalTotalUsd);
+    assert.equal(usageA.totals.totalCostUsd, expectedATotalUsd);
     assert.equal(usageA.byModel.length, 1);
-    assert.equal(usageA.byModel[0]?.costUsd, expectedGlobalTotalUsd);
+    assert.equal(usageA.byModel[0]?.costUsd, expectedATotalUsd);
 
     assert.equal(reqsARes.status, 200);
     const reqsA = (await reqsARes.json()) as {
@@ -831,18 +791,19 @@ describe('API Gateway + Admin CRM integration', () => {
     };
     assert.equal(reqsA.total, 1);
     assert.equal(reqsA.items[0]?.id, chatA.request_id);
-    assert.equal(reqsA.items[0]?.totalCostUsd, expectedGlobalTotalUsd);
+    assert.equal(reqsA.items[0]?.totalCostUsd, expectedATotalUsd);
 
-    // Tenant isolation: Key B sees only Key B's request and custom pricing
+    // Tenant isolation: Key B sees only Key B's request and its own pricing
     assert.equal(meBRes.status, 200);
     const meB = (await meBRes.json()) as {
-      pricing: { source: string; inputCostPerToken: number };
+      pricing: { source: string; inputCostPerToken: number; outputCostPerToken: number };
       currentQuota: { requestsToday: number; costTodayUsd: number; remainingDailyRequests: number | null };
     };
-    assert.equal(meB.pricing.source, 'custom');
-    assert.equal(meB.pricing.inputCostPerToken, customInputRate);
+    assert.equal(meB.pricing.source, 'key');
+    assert.equal(meB.pricing.inputCostPerToken, keyBInputRate);
+    assert.equal(meB.pricing.outputCostPerToken, keyBOutputRate);
     assert.equal(meB.currentQuota.requestsToday, 1);
-    assert.equal(meB.currentQuota.costTodayUsd, expectedCustomTotalUsd);
+    assert.equal(meB.currentQuota.costTodayUsd, expectedBTotalUsd);
     assert.equal(meB.currentQuota.remainingDailyRequests, null);
 
     assert.equal(usageBRes.status, 200);
@@ -850,7 +811,7 @@ describe('API Gateway + Admin CRM integration', () => {
       totals: { totalRequests: number; totalCostUsd: number };
     };
     assert.equal(usageB.totals.totalRequests, 1);
-    assert.equal(usageB.totals.totalCostUsd, expectedCustomTotalUsd);
+    assert.equal(usageB.totals.totalCostUsd, expectedBTotalUsd);
 
     // Portal calls did NOT create extra rows in api_requests
     const countCheck = await query<{ count: string }>(
@@ -911,17 +872,16 @@ describe('API Gateway + Admin CRM integration', () => {
     const health = (await healthRes.json()) as {
       ok: boolean;
       db: string;
-      schemaMatch: boolean;
-      appVersion: string;
-      schemaVersion: number;
       gateway: { ok: boolean; modelCount: number | null };
     };
     assert.equal(health.ok, true);
     assert.equal(health.db, 'connected');
-    assert.equal(health.schemaMatch, true);
-    assert.equal(health.appVersion, APP_VERSION);
-    assert.equal(health.schemaVersion, REQUIRED_SCHEMA_VERSION);
     assert.equal(health.gateway.ok, true);
     assert.equal(health.gateway.modelCount, 2);
+    const healthKeys = Object.keys(health);
+    assert.ok(!healthKeys.includes('appVersion'));
+    assert.ok(!healthKeys.includes('schemaVersion'));
+    assert.ok(!healthKeys.includes('schemaMatch'));
+    assert.ok(!healthKeys.includes('dbError'));
   });
 });

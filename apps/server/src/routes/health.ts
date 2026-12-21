@@ -1,4 +1,3 @@
-import { APP_VERSION, REQUIRED_SCHEMA_VERSION } from '@chatbot/shared';
 import type { FastifyPluginAsync } from 'fastify';
 import {
   checkDatabaseHealth,
@@ -20,17 +19,13 @@ export const healthRoutes: FastifyPluginAsync<HealthRouteOptions> = async (app, 
     const forceFresh = queryParams?.fresh === '1' || queryParams?.fresh === 'true';
 
     let dbStatus: 'connected' | 'disconnected' = 'disconnected';
-    let schemaMatch = false;
-    let schemaVersion = REQUIRED_SCHEMA_VERSION;
-    let dbError: string | undefined;
 
     try {
-      const dbResult = await checkDatabaseHealth();
+      await checkDatabaseHealth();
       dbStatus = 'connected';
-      schemaMatch = dbResult.schemaMatch;
-      schemaVersion = dbResult.schemaVersion;
-    } catch (err) {
-      dbError = formatErrorMessage(err);
+    } catch {
+      // Detailed failure reasons (schema/app/encryption) stay server-side;
+      // /healthz must not expose them.
     }
 
     let gatewayPayload:
@@ -65,15 +60,11 @@ export const healthRoutes: FastifyPluginAsync<HealthRouteOptions> = async (app, 
       }
     }
 
-    const ok = dbStatus === 'connected' && schemaMatch && gatewayPayload.ok;
+    const ok = dbStatus === 'connected' && gatewayPayload.ok;
 
     return reply.code(ok ? 200 : 503).send({
       ok,
       db: dbStatus,
-      schemaMatch,
-      ...(dbError ? { dbError } : {}),
-      appVersion: APP_VERSION,
-      schemaVersion,
       gateway: gatewayPayload,
       uptimeSec: Math.round(process.uptime()),
     });

@@ -1,12 +1,8 @@
 import {
-  APP_VERSION,
   CreateApiKeySchema,
   LoginSchema,
   LogsQuerySchema,
-  REQUIRED_SCHEMA_VERSION,
   UpdateApiKeySchema,
-  UpdatePricingSchema,
-  type AdminSettingsResponse,
   type ApiKeyDetail,
   type ApiKeyStatus,
   type ApiKeySummary,
@@ -15,7 +11,6 @@ import {
   type DailySeriesPoint,
   type OverviewStats,
   type PaginatedResponse,
-  type SystemStatus,
   type TopKeyStats,
 } from '@chatbot/shared';
 import type { FastifyPluginAsync } from 'fastify';
@@ -28,10 +23,8 @@ import {
 } from '../auth/crypto.js';
 import { adminAuthGuard, createSession, destroySession } from '../auth/session.js';
 import { config } from '../config.js';
-import { getSystemMetadata } from '../db/migrate.js';
 import { query } from '../db/pool.js';
 import { invalidateKeyCache } from '../gateway/key-auth.js';
-import { getGlobalPricing, updateGlobalPricing } from '../gateway/pricing.js';
 import { invalidateRateLimitBucket } from '../gateway/rate-limit.js';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -44,12 +37,6 @@ function toIsoString(val: Date | string | null | undefined): string | null {
   if (!val) return null;
   if (val instanceof Date) return val.toISOString();
   return new Date(val).toISOString();
-}
-
-function toNullableNumber(val: string | number | null | undefined): number | null {
-  if (val === null || val === undefined) return null;
-  const num = Number(val);
-  return Number.isFinite(num) ? num : null;
 }
 
 function roundUsd(val: string | number | null | undefined): number {
@@ -76,8 +63,8 @@ interface ApiKeyAggRow {
   daily_token_limit: string | number | null;
   monthly_token_limit: string | number | null;
   max_tokens_per_request: number | null;
-  input_cost_per_token: string | number | null;
-  output_cost_per_token: string | number | null;
+  input_cost_per_token: string | number;
+  output_cost_per_token: string | number;
   allowed_models: string[] | null;
   allowed_origins: string[] | null;
   default_model: string | null;
@@ -105,8 +92,8 @@ function mapApiKeySummary(row: ApiKeyAggRow): ApiKeySummary {
     dailyTokenLimit: row.daily_token_limit !== null ? Number(row.daily_token_limit) : null,
     monthlyTokenLimit: row.monthly_token_limit !== null ? Number(row.monthly_token_limit) : null,
     maxTokensPerRequest: row.max_tokens_per_request,
-    inputCostPerToken: toNullableNumber(row.input_cost_per_token),
-    outputCostPerToken: toNullableNumber(row.output_cost_per_token),
+    inputCostPerToken: Number(row.input_cost_per_token),
+    outputCostPerToken: Number(row.output_cost_per_token),
     allowedModels: row.allowed_models ?? [],
     allowedOrigins: row.allowed_origins ?? [],
     defaultModel: row.default_model,
@@ -412,38 +399,6 @@ export const adminRoutes: FastifyPluginAsync = async (app) => {
       return reply.code(200).send(stats);
     });
 
-    // Settings (Global Pricing + System Metadata)
-    protectedApp.get('/api/admin/settings', async (_req, reply) => {
-      const [pricing, meta] = await Promise.all([getGlobalPricing(), getSystemMetadata()]);
-      const system: SystemStatus = {
-        appVersion: APP_VERSION,
-        schemaVersion: meta.schemaVersion,
-        requiredSchemaVersion: REQUIRED_SCHEMA_VERSION,
-        encryptionKeyId: meta.encryptionKeyId,
-        encryptionKeyFingerprintPrefix: meta.encryptionKeyFingerprint.slice(0, 16),
-        encryptionVerified: Boolean(meta.encryptionKeyFingerprint),
-        migrations: meta.migrations,
-      };
-      const response: AdminSettingsResponse = {
-        pricing,
-        system,
-      };
-      return reply.code(200).send(response);
-    });
-
-    protectedApp.patch('/api/admin/settings/pricing', async (req, reply) => {
-      const parsed = UpdatePricingSchema.safeParse(req.body);
-      if (!parsed.success) {
-        return reply.code(400).send({
-          error: 'Validation failed',
-          details: parsed.error.issues.map((i) => ({ path: i.path.join('.'), message: i.message })),
-        });
-      }
-
-      const pricing = await updateGlobalPricing(parsed.data);
-      return reply.code(200).send({ pricing });
-    });
-
     // API Keys CRUD
     protectedApp.get('/api/admin/keys', async (_req, reply) => {
       const res = await query<ApiKeyAggRow>(`${API_KEY_SELECT_SQL} ORDER BY k.created_at DESC`);
@@ -493,8 +448,8 @@ export const adminRoutes: FastifyPluginAsync = async (app) => {
           data.dailyTokenLimit ?? null,
           data.monthlyTokenLimit ?? null,
           data.maxTokensPerRequest ?? null,
-          data.inputCostPerToken ?? null,
-          data.outputCostPerToken ?? null,
+          data.inputCostPerToken,
+          data.outputCostPerToken,
           data.allowedModels ?? [],
           data.allowedOrigins ?? [],
           data.defaultModel ? data.defaultModel : null,

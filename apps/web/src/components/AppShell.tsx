@@ -6,13 +6,12 @@ import {
   LogOut,
   Menu,
   ScrollText,
-  Settings,
   X,
 } from 'lucide-react';
 import type { AdminUser } from '@chatbot/shared';
 import { cn } from '../utils/format';
 
-export type NavTab = 'overview' | 'keys' | 'logs' | 'settings';
+export type NavTab = 'overview' | 'keys' | 'logs';
 
 const NAV_ITEMS: Array<{
   id: NavTab;
@@ -22,7 +21,6 @@ const NAV_ITEMS: Array<{
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
   { id: 'keys', label: 'API Keys', icon: KeyRound },
   { id: 'logs', label: 'API Logs', icon: ScrollText },
-  { id: 'settings', label: 'Settings', icon: Settings },
 ];
 
 interface AppShellProps {
