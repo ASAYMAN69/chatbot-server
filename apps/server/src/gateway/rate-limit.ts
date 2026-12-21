@@ -19,6 +19,10 @@ const pruneTimer = setInterval(() => {
 }, PRUNE_INTERVAL_MS);
 pruneTimer.unref();
 
+export function invalidateRateLimitBucket(apiKeyId: string): void {
+  rpmBuckets.delete(apiKeyId);
+}
+
 export type RateLimitResult =
   | { allowed: true }
   | { allowed: false; message: string; retryAfterSec: number };

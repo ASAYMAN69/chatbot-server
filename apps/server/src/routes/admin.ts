@@ -31,6 +31,7 @@ import { adminAuthGuard, createSession, destroySession } from '../auth/session.j
 import { config } from '../config.js';
 import { query } from '../db/pool.js';
 import { invalidateKeyCache } from '../gateway/key-auth.js';
+import { invalidateRateLimitBucket } from '../gateway/rate-limit.js';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -618,6 +619,9 @@ export const adminRoutes: FastifyPluginAsync = async (app) => {
       }
 
       invalidateKeyCache(updatedRow.key_hash);
+      if (data.status === 'revoked') {
+        invalidateRateLimitBucket(id);
+      }
 
       const fullRow = await fetchApiKeyById(id);
       if (!fullRow) {
@@ -643,6 +647,7 @@ export const adminRoutes: FastifyPluginAsync = async (app) => {
       }
 
       invalidateKeyCache(row.key_hash);
+      invalidateRateLimitBucket(id);
       return reply.code(200).send({ ok: true });
     });
 

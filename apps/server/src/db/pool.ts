@@ -8,9 +8,10 @@ export const pool = new Pool({
   database: config.pgDatabase,
   user: config.pgUser,
   password: config.pgPassword,
-  max: 10,
-  idleTimeoutMillis: 30_000,
+  max: config.pgPoolMax,
+  idleTimeoutMillis: 15_000,
   connectionTimeoutMillis: 10_000,
+  allowExitOnIdle: true,
   ssl: config.pgSslMode === 'disable' ? false : { rejectUnauthorized: true },
 });
 

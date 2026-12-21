@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ChevronLeft,
@@ -45,6 +45,7 @@ export function RequestsLogPage({ initialApiKeyId = '', onOpenLog }: RequestsLog
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const inFlightRef = useRef(false);
 
   useEffect(() => {
     setApiKeyId(initialApiKeyId);
@@ -78,6 +79,8 @@ export function RequestsLogPage({ initialApiKeyId = '', onOpenLog }: RequestsLog
 
   const fetchLogs = useCallback(
     async (silent = false) => {
+      if (silent && inFlightRef.current) return;
+      inFlightRef.current = true;
       if (silent) setRefreshing(true);
       else setLoading(true);
       setError(null);
@@ -95,6 +98,7 @@ export function RequestsLogPage({ initialApiKeyId = '', onOpenLog }: RequestsLog
       } catch (err) {
         setError(err instanceof ApiError ? err.message : 'Failed to load API logs');
       } finally {
+        inFlightRef.current = false;
         setLoading(false);
         setRefreshing(false);
       }
@@ -109,9 +113,20 @@ export function RequestsLogPage({ initialApiKeyId = '', onOpenLog }: RequestsLog
   useEffect(() => {
     if (!autoRefresh) return;
     const id = window.setInterval(() => {
-      void fetchLogs(true);
+      if (!document.hidden && !inFlightRef.current) {
+        void fetchLogs(true);
+      }
     }, 5000);
-    return () => window.clearInterval(id);
+    const onVisibilityChange = () => {
+      if (!document.hidden && !inFlightRef.current) {
+        void fetchLogs(true);
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
   }, [autoRefresh, fetchLogs]);
 
   const total = data?.total ?? 0;

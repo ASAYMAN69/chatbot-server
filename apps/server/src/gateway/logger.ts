@@ -1,6 +1,23 @@
 import { query } from '../db/pool.js';
 
 const PREVIEW_MAX_LEN = 500;
+const MAX_LOG_PAYLOAD_BYTES = 512 * 1024;
+
+export function boundPayloadForLog(
+  payload: Record<string, unknown>,
+  maxBytes = MAX_LOG_PAYLOAD_BYTES,
+): string {
+  const json = JSON.stringify(payload);
+  const byteLength = Buffer.byteLength(json, 'utf8');
+  if (byteLength <= maxBytes) {
+    return json;
+  }
+  return JSON.stringify({
+    _truncated: true,
+    originalBytes: byteLength,
+    preview: json.slice(0, 8192),
+  });
+}
 
 export function truncatePreview(text: string, maxLen = PREVIEW_MAX_LEN): string {
   const normalized = text.replace(/\s+/g, ' ').trim();
@@ -212,8 +229,8 @@ export async function recordApiRequest(entry: RecordApiRequestInput): Promise<st
         entry.stream,
         entry.statusCode,
         entry.errorMessage,
-        JSON.stringify(entry.requestPayload),
-        JSON.stringify(entry.responsePayload),
+        boundPayloadForLog(entry.requestPayload),
+        boundPayloadForLog(entry.responsePayload),
         entry.inputTextPreview,
         entry.outputTextPreview,
         inputTokens,
