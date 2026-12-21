@@ -8,7 +8,6 @@ interface LoginPageProps {
 }
 
 export function LoginPage({ onLogin }: LoginPageProps) {
-  const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -18,14 +17,14 @@ export function LoginPage({ onLogin }: LoginPageProps) {
     e.preventDefault();
     setError(null);
 
-    if (!username.trim() || !password) {
-      setError('Enter both username and password.');
+    if (!password) {
+      setError('Enter the admin password.');
       return;
     }
 
     setSubmitting(true);
     try {
-      const res = await api.login({ username: username.trim(), password });
+      const res = await api.login({ password });
       onLogin(res.admin);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Unable to sign in. Please try again.');
@@ -62,36 +61,17 @@ export function LoginPage({ onLogin }: LoginPageProps) {
           <div className="space-y-4">
             <div>
               <label
-                htmlFor="login-username"
-                className="mb-1.5 block text-[11px] font-medium text-zinc-300"
-              >
-                Username
-              </label>
-              <input
-                id="login-username"
-                type="text"
-                autoComplete="username"
-                autoFocus
-                required
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                placeholder="admin"
-                className="w-full rounded-md border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-zinc-100 placeholder-zinc-600 transition-colors focus:border-zinc-600 focus:outline-none"
-              />
-            </div>
-
-            <div>
-              <label
                 htmlFor="login-password"
                 className="mb-1.5 block text-[11px] font-medium text-zinc-300"
               >
-                Password
+                Admin Password
               </label>
               <div className="relative">
                 <input
                   id="login-password"
                   type={showPassword ? 'text' : 'password'}
                   autoComplete="current-password"
+                  autoFocus
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}

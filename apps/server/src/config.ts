@@ -7,13 +7,16 @@ import { z } from 'zod';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const rootEnvPath = path.resolve(__dirname, '../../../.env');
-const cwdEnvPath = path.resolve(process.cwd(), '.env');
+const envCandidates = [
+  path.resolve(process.cwd(), '.env'),
+  path.resolve(__dirname, '.env'),
+  path.resolve(__dirname, '../../.env'),
+  path.resolve(__dirname, '../../../.env'),
+];
 
-if (fs.existsSync(rootEnvPath)) {
-  dotenv.config({ path: rootEnvPath, override: false });
-} else if (fs.existsSync(cwdEnvPath)) {
-  dotenv.config({ path: cwdEnvPath, override: false });
+const foundEnvPath = envCandidates.find((candidate) => fs.existsSync(candidate));
+if (foundEnvPath) {
+  dotenv.config({ path: foundEnvPath, override: false });
 } else {
   dotenv.config();
 }
@@ -22,7 +25,6 @@ const EnvSchema = z.object({
   HOST: z.string().trim().min(1).default('0.0.0.0'),
   PORT: z.coerce.number().int().positive().max(65535).default(3000),
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
-  ADMIN_USERNAME: z.string().trim().min(1),
   ADMIN_PASSWORD: z.string().min(1),
   SESSION_SECRET: z.string().min(16),
   ENCRYPTION_KEY: z
@@ -63,7 +65,6 @@ export interface AppConfig {
   host: string;
   port: number;
   nodeEnv: 'development' | 'production' | 'test';
-  adminUsername: string;
   adminPassword: string;
   sessionSecret: string;
   encryptionKey: string;
@@ -85,7 +86,6 @@ export const config: AppConfig = {
   host: env.HOST,
   port: env.PORT,
   nodeEnv: env.NODE_ENV,
-  adminUsername: env.ADMIN_USERNAME,
   adminPassword: env.ADMIN_PASSWORD,
   sessionSecret: env.SESSION_SECRET,
   encryptionKey: env.ENCRYPTION_KEY,

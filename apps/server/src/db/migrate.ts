@@ -1,10 +1,10 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import { APP_VERSION, REQUIRED_SCHEMA_VERSION, type MigrationRecord } from '@chatbot/shared';
 import type { PoolClient } from 'pg';
-import { closePool, pool, query } from './pool.js';
+import { pool, query } from './pool.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -325,24 +325,4 @@ export async function getSystemMetadata(): Promise<SystemMetadataSnapshot> {
       appliedAt: toIsoString(row.applied_at),
     })),
   };
-}
-
-const isDirectExecution =
-  typeof process.argv[1] === 'string' && import.meta.url === pathToFileURL(process.argv[1]).href;
-
-if (isDirectExecution) {
-  runMigrations()
-    .then((applied) => {
-      if (applied.length === 0) {
-        console.log('[db:migrate] No new migrations to apply.');
-      } else {
-        console.log(`[db:migrate] Applied ${applied.length} migration(s): ${applied.join(', ')}`);
-      }
-      return closePool();
-    })
-    .catch(async (err: unknown) => {
-      console.error('[db:migrate] Migration failed:', err instanceof Error ? err.message : err);
-      await closePool().catch(() => undefined);
-      process.exit(1);
-    });
 }
