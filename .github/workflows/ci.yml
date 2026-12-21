@@ -142,17 +142,31 @@ jobs:
             exit 1
           fi
 
-          ROOT_HTML=$(curl -sf http://127.0.0.1:3000/)
-          echo "$ROOT_HTML" | grep -q '<div id="root">'
+          # MPA pages: distinct HTML document per route, server-side auth
+          ROOT_CODE=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:3000/)
+          test "$ROOT_CODE" = "302"
+          LOGIN_HTML=$(curl -sf http://127.0.0.1:3000/login)
+          echo "$LOGIN_HTML" | grep -q 'data-page="login"'
+          echo "$LOGIN_HTML" | grep -q '<div id="root">'
+          OVERVIEW_UNAUTH_CODE=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:3000/overview)
+          test "$OVERVIEW_UNAUTH_CODE" = "302"
 
           ME_CODE=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:3000/api/admin/auth/me)
           test "$ME_CODE" = "401"
 
-          LOGIN_HEADERS=$(curl -si -X POST http://127.0.0.1:3000/api/admin/auth/login \
+          COOKIE_JAR=/tmp/chatbot-mpa-cookies.txt
+          rm -f "$COOKIE_JAR"
+          LOGIN_HEADERS=$(curl -si -c "$COOKIE_JAR" -X POST http://127.0.0.1:3000/api/admin/auth/login \
             -H "content-type: application/json" \
             -d "{\"password\":\"$ADMIN_PASSWORD\"}")
           echo "$LOGIN_HEADERS" | head -n 1 | grep -q "200"
           echo "$LOGIN_HEADERS" | grep -qi "set-cookie: cg_admin_session="
+
+          for PAGE in overview keys logs settings; do
+            PAGE_HTML=$(curl -sf -b "$COOKIE_JAR" "http://127.0.0.1:3000/$PAGE")
+            echo "$PAGE_HTML" | grep -q "data-page=\"$PAGE\""
+            echo "$PAGE_HTML" | grep -q '<div id="root">'
+          done
           echo "Standalone preflight & zero-node_modules smoke test PASSED!"
 
       - name: Upload standalone bundle artifact

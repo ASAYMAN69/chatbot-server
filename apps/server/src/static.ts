@@ -2,10 +2,19 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import fastifyStatic from '@fastify/static';
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyReply } from 'fastify';
+import { getSession, SESSION_COOKIE_NAME } from './auth/session.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+
+const PAGE_ROUTES: Array<{ route: string; file: string; auth: boolean }> = [
+  { route: '/overview', file: 'overview.html', auth: true },
+  { route: '/keys', file: 'keys.html', auth: true },
+  { route: '/logs', file: 'logs.html', auth: true },
+  { route: '/settings', file: 'settings.html', auth: true },
+  { route: '/login', file: 'login.html', auth: false },
+];
 
 function resolveWebDistDir(): string | null {
   const candidates = [
@@ -17,7 +26,7 @@ function resolveWebDistDir(): string | null {
     path.resolve(process.cwd(), '../web/dist'),
   ];
   for (const dir of candidates) {
-    if (fs.existsSync(dir) && fs.existsSync(path.join(dir, 'index.html'))) {
+    if (fs.existsSync(dir) && fs.existsSync(path.join(dir, 'overview.html'))) {
       return dir;
     }
   }
@@ -35,7 +44,7 @@ function isApiPath(urlPath: string): boolean {
   );
 }
 
-export async function registerStaticAndSpa(app: FastifyInstance): Promise<void> {
+export async function registerStaticAndPages(app: FastifyInstance): Promise<void> {
   const webDistDir = resolveWebDistDir();
 
   if (webDistDir) {
@@ -46,13 +55,45 @@ export async function registerStaticAndSpa(app: FastifyInstance): Promise<void> 
     });
   }
 
+  const sendPage = (reply: FastifyReply, file: string) => {
+    if (!webDistDir) {
+      return reply.code(404).send({ error: 'Not Found' });
+    }
+    return reply.type('text/html; charset=utf-8').sendFile(file);
+  };
+
+  app.get('/', async (_req, reply) => reply.redirect('/overview'));
+
+  for (const page of PAGE_ROUTES) {
+    app.get(page.route, async (req, reply) => {
+      const admin = await getSession(req.cookies?.[SESSION_COOKIE_NAME]).catch(() => null);
+
+      if (!page.auth) {
+        if (admin) {
+          return reply.redirect('/overview');
+        }
+        return sendPage(reply, page.file);
+      }
+
+      if (!admin) {
+        return reply.redirect(`/login?next=${encodeURIComponent(req.url)}`);
+      }
+      return sendPage(reply, page.file);
+    });
+  }
+
   app.setNotFoundHandler(async (req, reply) => {
     if (isApiPath(req.url)) {
       return reply.code(404).send({ error: 'Not Found' });
     }
 
-    if (webDistDir && req.method === 'GET') {
-      return reply.sendFile('index.html');
+    if (req.method === 'GET') {
+      return reply
+        .code(404)
+        .type('text/html; charset=utf-8')
+        .send(
+          '<!doctype html><html><head><title>Not Found</title></head><body><h1>404 Not Found</h1></body></html>',
+        );
     }
 
     return reply.code(404).send({ error: 'Not Found' });
