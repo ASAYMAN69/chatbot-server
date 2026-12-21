@@ -8,7 +8,6 @@ import {
   resolveApiKey,
   type AuthenticatedApiKey,
 } from '../gateway/key-auth.js';
-import { upsertEndUser } from '../gateway/logger.js';
 import {
   buildGatewayCorsHeaders,
   proxyAnthropicMessages,
@@ -136,27 +135,6 @@ export const gatewayRoutes: FastifyPluginAsync<GatewayRouteOptions> = async (app
     const allowed = await enforceLimits(apiKey, reply);
     if (!allowed) return;
 
-    const metadata =
-      body.metadata && typeof body.metadata === 'object' && !Array.isArray(body.metadata)
-        ? (body.metadata as Record<string, unknown>)
-        : undefined;
-    const metadataUserId =
-      metadata && typeof metadata.user_id === 'string' && metadata.user_id.trim().length > 0
-        ? metadata.user_id.trim()
-        : undefined;
-
-    const externalUserId = getHeaderString(req, 'x-user-id') ?? metadataUserId;
-    const displayName = getHeaderString(req, 'x-user-name');
-    const email = getHeaderString(req, 'x-user-email');
-
-    const endUserId = externalUserId
-      ? await upsertEndUser(apiKey.id, {
-          externalUserId,
-          displayName,
-          email,
-        })
-      : null;
-
     await proxyAnthropicMessages({
       req,
       reply,
@@ -166,7 +144,6 @@ export const gatewayRoutes: FastifyPluginAsync<GatewayRouteOptions> = async (app
       upstreamBaseUrl: opts.upstreamBaseUrl,
       upstreamApiKey: opts.upstreamApiKey,
       upstreamAnthropicVersion: opts.upstreamAnthropicVersion,
-      endUserId,
       originalPayloadForLog: req.body as Record<string, unknown>,
       corsOrigin: getHeaderString(req, 'origin'),
     });
@@ -201,19 +178,6 @@ export const gatewayRoutes: FastifyPluginAsync<GatewayRouteOptions> = async (app
     const allowed = await enforceLimits(apiKey, reply);
     if (!allowed) return;
 
-    const externalUserId = input.user?.id ?? getHeaderString(req, 'x-user-id');
-    const displayName = input.user?.name ?? getHeaderString(req, 'x-user-name');
-    const email = input.user?.email ?? getHeaderString(req, 'x-user-email');
-
-    const endUserId = externalUserId
-      ? await upsertEndUser(apiKey.id, {
-          externalUserId,
-          displayName,
-          email,
-          metadata: input.user?.metadata,
-        })
-      : null;
-
     const messages = [{ role: 'user' as const, content: input.message }];
 
     const anthropicPayload: Record<string, unknown> = {
@@ -236,7 +200,6 @@ export const gatewayRoutes: FastifyPluginAsync<GatewayRouteOptions> = async (app
       upstreamBaseUrl: opts.upstreamBaseUrl,
       upstreamApiKey: opts.upstreamApiKey,
       upstreamAnthropicVersion: opts.upstreamAnthropicVersion,
-      endUserId,
       originalPayloadForLog: anthropicPayload,
       corsOrigin: getHeaderString(req, 'origin'),
       onNonStreamResult: input.stream

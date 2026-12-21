@@ -1,4 +1,4 @@
-import { pool, query } from '../db/pool.js';
+import { pool } from '../db/pool.js';
 
 const PREVIEW_MAX_LEN = 500;
 const MAX_LOG_PAYLOAD_BYTES = 512 * 1024;
@@ -99,54 +99,9 @@ export function extractOutputPreview(payload: Record<string, unknown>): string {
   return '';
 }
 
-export interface UpsertEndUserInput {
-  externalUserId?: string;
-  displayName?: string;
-  email?: string;
-  metadata?: Record<string, unknown>;
-}
-
-export async function upsertEndUser(
-  apiKeyId: string,
-  input: UpsertEndUserInput,
-): Promise<string | null> {
-  const externalId = input.externalUserId?.trim();
-  if (!externalId) {
-    return null;
-  }
-
-  try {
-    const res = await query<{ id: string }>(
-      `INSERT INTO end_users (api_key_id, external_user_id, display_name, email, metadata, first_seen_at, last_seen_at)
-       VALUES ($1, $2, $3, $4, $5::jsonb, now(), now())
-       ON CONFLICT (api_key_id, external_user_id) DO UPDATE SET
-         display_name = COALESCE(NULLIF(EXCLUDED.display_name, ''), end_users.display_name),
-         email = COALESCE(NULLIF(EXCLUDED.email, ''), end_users.email),
-         metadata = CASE
-           WHEN EXCLUDED.metadata = '{}'::jsonb THEN end_users.metadata
-           ELSE end_users.metadata || EXCLUDED.metadata
-         END,
-         last_seen_at = now()
-       RETURNING id`,
-      [
-        apiKeyId,
-        externalId.slice(0, 200),
-        input.displayName ? input.displayName.trim().slice(0, 200) : null,
-        input.email ? input.email.trim().slice(0, 254) : null,
-        JSON.stringify(input.metadata ?? {}),
-      ],
-    );
-    return res.rows[0]?.id ?? null;
-  } catch (err) {
-    console.warn('[gateway:logger] Failed to upsert end user:', err instanceof Error ? err.message : err);
-    return null;
-  }
-}
-
 export interface RecordApiRequestInput {
   apiKeyId: string | null;
   apiKeyNameSnapshot: string;
-  endUserId: string | null;
   endpoint: string;
   model: string;
   stream: boolean;
@@ -199,24 +154,23 @@ export async function recordApiRequest(entry: RecordApiRequestInput): Promise<st
     try {
       const inserted = await client.query<{ id: string }>(
         `INSERT INTO api_requests (
-           api_key_id, api_key_name_snapshot, end_user_id,
+           api_key_id, api_key_name_snapshot,
            endpoint, model, stream, status_code, error_message,
            request_payload, response_payload, input_text_preview, output_text_preview,
            input_tokens, output_tokens, latency_ms, client_ip, origin,
            input_cost_per_token, output_cost_per_token,
            input_cost_usd, output_cost_usd, total_cost_usd
          ) VALUES (
-           $1, $2, $3,
-           $4, $5, $6, $7, $8,
-           $9::jsonb, $10::jsonb, $11, $12,
-           $13, $14, $15, $16, $17,
-           $18, $19, $20, $21, $22
+           $1, $2,
+           $3, $4, $5, $6, $7,
+           $8::jsonb, $9::jsonb, $10, $11,
+           $12, $13, $14, $15, $16,
+           $17, $18, $19, $20, $21
          )
          RETURNING id`,
         [
           entry.apiKeyId,
           entry.apiKeyNameSnapshot,
-          entry.endUserId,
           entry.endpoint,
           entry.model,
           entry.stream,

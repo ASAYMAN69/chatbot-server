@@ -6,7 +6,6 @@ import {
   REQUIRED_SCHEMA_VERSION,
   UpdateApiKeySchema,
   UpdatePricingSchema,
-  UsersQuerySchema,
   type AdminSettingsResponse,
   type ApiKeyDetail,
   type ApiKeyStatus,
@@ -14,8 +13,6 @@ import {
   type ApiRequestDetail,
   type ApiRequestSummary,
   type DailySeriesPoint,
-  type EndUserDetail,
-  type EndUserSummary,
   type OverviewStats,
   type PaginatedResponse,
   type SystemStatus,
@@ -163,8 +160,6 @@ interface RequestRow {
   id: string;
   api_key_id: string | null;
   api_key_name: string;
-  end_user_id: string | null;
-  end_user_external_id: string | null;
   endpoint: string;
   model: string;
   stream: boolean;
@@ -193,8 +188,6 @@ function mapRequestSummary(row: RequestRow): ApiRequestSummary {
     id: row.id,
     apiKeyId: row.api_key_id,
     apiKeyName: row.api_key_name,
-    endUserId: row.end_user_id,
-    endUserExternalId: row.end_user_external_id,
     endpoint: row.endpoint,
     model: row.model,
     stream: row.stream,
@@ -224,38 +217,6 @@ function mapRequestDetail(row: RequestRow): ApiRequestDetail {
       row.request_payload && typeof row.request_payload === 'object' ? row.request_payload : {},
     responsePayload:
       row.response_payload && typeof row.response_payload === 'object' ? row.response_payload : {},
-  };
-}
-
-interface EndUserRow {
-  id: string;
-  api_key_id: string;
-  api_key_name: string;
-  external_user_id: string;
-  display_name: string | null;
-  email: string | null;
-  metadata: Record<string, unknown> | null;
-  request_count: string | number;
-  total_tokens: string | number;
-  total_cost_usd: string | number;
-  first_seen_at: Date | string;
-  last_seen_at: Date | string;
-}
-
-function mapEndUserSummary(row: EndUserRow): EndUserSummary {
-  return {
-    id: row.id,
-    apiKeyId: row.api_key_id,
-    apiKeyName: row.api_key_name,
-    externalUserId: row.external_user_id,
-    displayName: row.display_name,
-    email: row.email,
-    metadata: row.metadata && typeof row.metadata === 'object' ? row.metadata : {},
-    requestCount: Number(row.request_count ?? 0),
-    totalTokens: Number(row.total_tokens ?? 0),
-    totalCostUsd: roundUsd(row.total_cost_usd),
-    firstSeenAt: toIsoString(row.first_seen_at) ?? new Date(0).toISOString(),
-    lastSeenAt: toIsoString(row.last_seen_at) ?? new Date(0).toISOString(),
   };
 }
 
@@ -305,7 +266,7 @@ export const adminRoutes: FastifyPluginAsync = async (app) => {
     });
 
     protectedApp.get('/api/admin/overview', async (_req, reply) => {
-      const [kpiRes, keyCountRes, userCountRes, seriesRes, topKeysRes, recentRes] =
+      const [kpiRes, keyCountRes, seriesRes, topKeysRes, recentRes] =
         await Promise.all([
           query<{
             total_requests: string | number;
@@ -336,7 +297,6 @@ export const adminRoutes: FastifyPluginAsync = async (app) => {
               COUNT(*) FILTER (WHERE status = 'live')::int AS active_keys
             FROM api_keys
           `),
-          query<{ count: string | number }>('SELECT COUNT(*)::int AS count FROM end_users'),
           query<{
             day: string;
             requests: string | number;
@@ -393,9 +353,7 @@ export const adminRoutes: FastifyPluginAsync = async (app) => {
             SELECT
               r.id, r.api_key_id,
               COALESCE(k.name, r.api_key_name_snapshot, 'Deleted Key') AS api_key_name,
-              r.end_user_id,
-              eu.external_user_id AS end_user_external_id,
-              r.endpoint, r.model, r.stream, r.status_code, r.error_message,
+                 r.endpoint, r.model, r.stream, r.status_code, r.error_message,
               r.input_text_preview, r.output_text_preview,
               r.input_tokens, r.output_tokens, r.total_tokens,
               r.input_cost_per_token, r.output_cost_per_token,
@@ -403,8 +361,7 @@ export const adminRoutes: FastifyPluginAsync = async (app) => {
               r.latency_ms, r.client_ip, r.origin, r.created_at
             FROM api_requests r
             LEFT JOIN api_keys k ON k.id = r.api_key_id
-            LEFT JOIN end_users eu ON eu.id = r.end_user_id
-            ORDER BY r.created_at DESC
+             ORDER BY r.created_at DESC
             LIMIT 10
           `),
         ]);
@@ -446,7 +403,6 @@ export const adminRoutes: FastifyPluginAsync = async (app) => {
           totalKeys: Number(keyCounts?.total_keys ?? 0),
           errorRate: totalRequests > 0 ? Math.round((errorCount / totalRequests) * 10000) / 10000 : 0,
           avgLatencyMs: Math.round(Number(kpi?.avg_latency_ms ?? 0)),
-          totalEndUsers: Number(userCountRes.rows[0]?.count ?? 0),
         },
         dailySeries,
         topKeys,
@@ -737,7 +693,7 @@ export const adminRoutes: FastifyPluginAsync = async (app) => {
       if (q.search) {
         const pattern = addParam(`%${q.search}%`);
         conditions.push(
-          `(r.input_text_preview ILIKE ${pattern} OR r.output_text_preview ILIKE ${pattern} OR r.error_message ILIKE ${pattern} OR r.api_key_name_snapshot ILIKE ${pattern} OR COALESCE(eu.external_user_id, '') ILIKE ${pattern})`,
+          `(r.input_text_preview ILIKE ${pattern} OR r.output_text_preview ILIKE ${pattern} OR r.error_message ILIKE ${pattern} OR r.api_key_name_snapshot ILIKE ${pattern})`,
         );
       }
       if (q.dateFrom) {
@@ -753,7 +709,6 @@ export const adminRoutes: FastifyPluginAsync = async (app) => {
       const countRes = await query<{ total: string | number }>(
         `SELECT COUNT(*)::int AS total
          FROM api_requests r
-         LEFT JOIN end_users eu ON eu.id = r.end_user_id
          ${whereClause}`,
         params,
       );
@@ -764,8 +719,6 @@ export const adminRoutes: FastifyPluginAsync = async (app) => {
         `SELECT
            r.id, r.api_key_id,
            COALESCE(k.name, r.api_key_name_snapshot, 'Deleted Key') AS api_key_name,
-           r.end_user_id,
-           eu.external_user_id AS end_user_external_id,
            r.endpoint, r.model, r.stream, r.status_code, r.error_message,
            r.input_text_preview, r.output_text_preview,
            r.input_tokens, r.output_tokens, r.total_tokens,
@@ -774,7 +727,6 @@ export const adminRoutes: FastifyPluginAsync = async (app) => {
            r.latency_ms, r.client_ip, r.origin, r.created_at
          FROM api_requests r
          LEFT JOIN api_keys k ON k.id = r.api_key_id
-         LEFT JOIN end_users eu ON eu.id = r.end_user_id
          ${whereClause}
          ORDER BY r.created_at DESC
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
@@ -800,8 +752,6 @@ export const adminRoutes: FastifyPluginAsync = async (app) => {
         `SELECT
            r.id, r.api_key_id,
            COALESCE(k.name, r.api_key_name_snapshot, 'Deleted Key') AS api_key_name,
-           r.end_user_id,
-           eu.external_user_id AS end_user_external_id,
            r.endpoint, r.model, r.stream, r.status_code, r.error_message,
            r.request_payload, r.response_payload,
            r.input_text_preview, r.output_text_preview,
@@ -811,7 +761,6 @@ export const adminRoutes: FastifyPluginAsync = async (app) => {
            r.latency_ms, r.client_ip, r.origin, r.created_at
          FROM api_requests r
          LEFT JOIN api_keys k ON k.id = r.api_key_id
-         LEFT JOIN end_users eu ON eu.id = r.end_user_id
          WHERE r.id = $1
          LIMIT 1`,
         [id],
@@ -822,119 +771,6 @@ export const adminRoutes: FastifyPluginAsync = async (app) => {
       }
 
       return reply.code(200).send({ log: mapRequestDetail(row) });
-    });
-
-    // End Users
-    protectedApp.get('/api/admin/users', async (req, reply) => {
-      const parsed = UsersQuerySchema.safeParse(req.query);
-      if (!parsed.success) {
-        return reply.code(400).send({ error: 'Invalid query parameters' });
-      }
-
-      const q = parsed.data;
-      const conditions: string[] = [];
-      const params: unknown[] = [];
-
-      const addParam = (val: unknown) => {
-        params.push(val);
-        return `$${params.length}`;
-      };
-
-      if (q.apiKeyId) {
-        conditions.push(`eu.api_key_id = ${addParam(q.apiKeyId)}`);
-      }
-      if (q.search) {
-        const pattern = addParam(`%${q.search}%`);
-        conditions.push(
-          `(eu.external_user_id ILIKE ${pattern} OR COALESCE(eu.display_name, '') ILIKE ${pattern} OR COALESCE(eu.email, '') ILIKE ${pattern})`,
-        );
-      }
-
-      const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
-      const offset = (q.page - 1) * q.pageSize;
-
-      const countRes = await query<{ total: string | number }>(
-        `SELECT COUNT(*)::int AS total FROM end_users eu ${whereClause}`,
-        params,
-      );
-      const total = Number(countRes.rows[0]?.total ?? 0);
-
-      const listParams = [...params, q.pageSize, offset];
-      const rowsRes = await query<EndUserRow>(
-        `SELECT
-           eu.id, eu.api_key_id, k.name AS api_key_name,
-           eu.external_user_id, eu.display_name, eu.email, eu.metadata,
-           COALESCE(rs.request_count, 0)::int AS request_count,
-           COALESCE(rs.total_tokens, 0)::bigint AS total_tokens,
-           COALESCE(rs.total_cost_usd, 0)::float8 AS total_cost_usd,
-           eu.first_seen_at, eu.last_seen_at
-         FROM end_users eu
-         INNER JOIN api_keys k ON k.id = eu.api_key_id
-         LEFT JOIN (
-           SELECT
-             end_user_id,
-             COUNT(*)::int AS request_count,
-             COALESCE(SUM(total_tokens), 0)::bigint AS total_tokens,
-             COALESCE(SUM(total_cost_usd), 0)::float8 AS total_cost_usd
-           FROM api_requests
-           WHERE end_user_id IS NOT NULL
-           GROUP BY end_user_id
-         ) rs ON rs.end_user_id = eu.id
-         ${whereClause}
-         ORDER BY eu.last_seen_at DESC
-         LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
-        listParams,
-      );
-
-      const response: PaginatedResponse<EndUserSummary> = {
-        items: rowsRes.rows.map(mapEndUserSummary),
-        total,
-        page: q.page,
-        pageSize: q.pageSize,
-      };
-      return reply.code(200).send(response);
-    });
-
-    protectedApp.get('/api/admin/users/:id', async (req, reply) => {
-      const { id } = req.params as { id: string };
-      if (!isValidUuid(id)) {
-        return reply.code(400).send({ error: 'Invalid user ID' });
-      }
-
-      const userRes = await query<EndUserRow>(
-          `SELECT
-             eu.id, eu.api_key_id, k.name AS api_key_name,
-             eu.external_user_id, eu.display_name, eu.email, eu.metadata,
-             COALESCE(rs.request_count, 0)::int AS request_count,
-             COALESCE(rs.total_tokens, 0)::bigint AS total_tokens,
-             COALESCE(rs.total_cost_usd, 0)::float8 AS total_cost_usd,
-             eu.first_seen_at, eu.last_seen_at
-           FROM end_users eu
-           INNER JOIN api_keys k ON k.id = eu.api_key_id
-           LEFT JOIN (
-             SELECT
-               end_user_id,
-               COUNT(*)::int AS request_count,
-               COALESCE(SUM(total_tokens), 0)::bigint AS total_tokens,
-               COALESCE(SUM(total_cost_usd), 0)::float8 AS total_cost_usd
-             FROM api_requests
-             WHERE end_user_id IS NOT NULL
-             GROUP BY end_user_id
-           ) rs ON rs.end_user_id = eu.id
-           WHERE eu.id = $1
-           LIMIT 1`,
-          [id],
-        );
-
-      const userRow = userRes.rows[0];
-      if (!userRow) {
-        return reply.code(404).send({ error: 'End user not found' });
-      }
-
-      const detail: EndUserDetail = {
-        user: mapEndUserSummary(userRow),
-      };
-      return reply.code(200).send(detail);
     });
   });
 };

@@ -73,8 +73,6 @@ export interface ApiRequestSummary {
   id: string;
   apiKeyId: string | null;
   apiKeyName: string;
-  endUserId: string | null;
-  endUserExternalId: string | null;
   endpoint: string;
   model: string;
   stream: boolean;
@@ -99,25 +97,6 @@ export interface ApiRequestSummary {
 export interface ApiRequestDetail extends ApiRequestSummary {
   requestPayload: Record<string, unknown>;
   responsePayload: Record<string, unknown>;
-}
-
-export interface EndUserSummary {
-  id: string;
-  apiKeyId: string;
-  apiKeyName: string;
-  externalUserId: string;
-  displayName: string | null;
-  email: string | null;
-  metadata: Record<string, unknown>;
-  requestCount: number;
-  totalTokens: number;
-  totalCostUsd: number;
-  firstSeenAt: string;
-  lastSeenAt: string;
-}
-
-export interface EndUserDetail {
-  user: EndUserSummary;
 }
 
 export interface DailySeriesPoint {
@@ -152,7 +131,6 @@ export interface OverviewStats {
     totalKeys: number;
     errorRate: number;
     avgLatencyMs: number;
-    totalEndUsers: number;
   };
   dailySeries: DailySeriesPoint[];
   topKeys: TopKeyStats[];

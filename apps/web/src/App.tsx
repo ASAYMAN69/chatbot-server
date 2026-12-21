@@ -9,7 +9,6 @@ import { LoginPage } from './pages/LoginPage';
 import { OverviewPage } from './pages/OverviewPage';
 import { ApiKeysPage } from './pages/ApiKeysPage';
 import { RequestsLogPage } from './pages/RequestsLogPage';
-import { EndUsersPage } from './pages/EndUsersPage';
 import { SettingsPage } from './pages/SettingsPage';
 
 interface InspectorState {
@@ -107,7 +106,6 @@ function ConsoleApp() {
             onOpenLog={openLogById}
             onNavigateLogs={navigateLogs}
             onNavigateKeys={() => setActiveTab('keys')}
-            onNavigateUsers={() => setActiveTab('users')}
           />
         )}
 
@@ -115,10 +113,6 @@ function ConsoleApp() {
 
         {activeTab === 'logs' && (
           <RequestsLogPage initialApiKeyId={logsApiKeyFilter} onOpenLog={openLogById} />
-        )}
-
-        {activeTab === 'users' && (
-          <EndUsersPage />
         )}
 
         {activeTab === 'settings' && <SettingsPage />}

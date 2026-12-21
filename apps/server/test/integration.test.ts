@@ -46,7 +46,6 @@ describe('API Gateway + Admin CRM integration', () => {
   const upstreamCalls: RecordedUpstreamCall[] = [];
   const createdKeyIds: string[] = [];
   const createdRequestIds: string[] = [];
-  const createdExternalUserIds: string[] = [];
   const testTag = `itest-${Date.now()}`;
   let originalPricing: {
     default_input_cost_per_token: string | number;
@@ -225,11 +224,6 @@ describe('API Gateway + Admin CRM integration', () => {
         await query('DELETE FROM api_keys WHERE id = ANY($1::uuid[])', [createdKeyIds]);
       }
       await query('DELETE FROM api_requests WHERE api_key_name_snapshot LIKE $1', [`${testTag}%`]);
-      if (createdExternalUserIds.length > 0) {
-        await query('DELETE FROM end_users WHERE external_user_id = ANY($1::text[])', [
-          createdExternalUserIds,
-        ]);
-      }
 
       if (originalPricing) {
         await query(
@@ -254,7 +248,6 @@ describe('API Gateway + Admin CRM integration', () => {
 
   let primaryKeyId = '';
   let primarySecretKey = '';
-  let primaryEndUserDbId = '';
   let sampleLogId = '';
 
   it('1. rejects unauthenticated admin requests with 401', async () => {
@@ -346,18 +339,12 @@ describe('API Gateway + Admin CRM integration', () => {
   });
 
   it('4. proxies non-streaming /v1/messages with upstream key and logs CRM data', async () => {
-    const extUserId = `${testTag}-user-1`;
-    createdExternalUserIds.push(extUserId);
-
     const beforeCount = upstreamCalls.length;
     const res = await fetch(`${appUrl}/v1/messages`, {
       method: 'POST',
       headers: {
         'content-type': 'application/json',
         'x-api-key': primarySecretKey,
-        'x-user-id': extUserId,
-        'x-user-name': 'Alice Tester',
-        'x-user-email': 'alice@example.com',
       },
       body: JSON.stringify({
         model: 'claude-sonnet-4-5',
@@ -381,12 +368,11 @@ describe('API Gateway + Admin CRM integration', () => {
 
     const dbRes = await query<{
       id: string;
-      end_user_id: string;
       input_tokens: number;
       output_tokens: number;
       output_text_preview: string;
     }>(
-      `SELECT id, end_user_id, input_tokens, output_tokens, output_text_preview
+      `SELECT id, input_tokens, output_tokens, output_text_preview
        FROM api_requests
        WHERE api_key_id = $1 AND stream = false
        ORDER BY created_at DESC LIMIT 1`,
@@ -396,8 +382,6 @@ describe('API Gateway + Admin CRM integration', () => {
     assert.ok(logRow);
     createdRequestIds.push(logRow.id);
     sampleLogId = logRow.id;
-    primaryEndUserDbId = logRow.end_user_id;
-    assert.ok(logRow.end_user_id);
     assert.equal(logRow.input_tokens, 13);
     assert.equal(logRow.output_tokens, 9);
     assert.ok(logRow.output_text_preview.includes('Mock reply'));
@@ -446,15 +430,11 @@ describe('API Gateway + Admin CRM integration', () => {
   });
 
   it('6. /v1/chat is stateless and does not reload prior turns', async () => {
-    const extUserId = `${testTag}-chat-user`;
-    createdExternalUserIds.push(extUserId);
-
     const turn1Res = await fetch(`${appUrl}/v1/chat`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-api-key': primarySecretKey },
       body: JSON.stringify({
         message: 'First turn question',
-        user: { id: extUserId, name: 'Bob Chat' },
       }),
     });
     assert.equal(turn1Res.status, 200);
@@ -515,19 +495,13 @@ describe('API Gateway + Admin CRM integration', () => {
   });
 
   it('8. admin CRM endpoints return accurate aggregated data', async () => {
-    const [overviewRes, logsRes, logDetailRes, usersRes, userDetailRes] =
+    const [overviewRes, logsRes, logDetailRes] =
       await Promise.all([
         fetch(`${appUrl}/api/admin/overview`, { headers: { cookie: adminCookie } }),
         fetch(`${appUrl}/api/admin/logs?apiKeyId=${primaryKeyId}`, {
           headers: { cookie: adminCookie },
         }),
         fetch(`${appUrl}/api/admin/logs/${sampleLogId}`, { headers: { cookie: adminCookie } }),
-        fetch(`${appUrl}/api/admin/users?apiKeyId=${primaryKeyId}`, {
-          headers: { cookie: adminCookie },
-        }),
-        fetch(`${appUrl}/api/admin/users/${primaryEndUserDbId}`, {
-          headers: { cookie: adminCookie },
-        }),
       ]);
 
     assert.equal(overviewRes.status, 200);
@@ -545,16 +519,6 @@ describe('API Gateway + Admin CRM integration', () => {
     assert.equal(logDetailRes.status, 200);
     const logDetail = (await logDetailRes.json()) as { log: { id: string } };
     assert.equal(logDetail.log.id, sampleLogId);
-
-    assert.equal(usersRes.status, 200);
-    const users = (await usersRes.json()) as { total: number };
-    assert.ok(users.total >= 2);
-
-    assert.equal(userDetailRes.status, 200);
-    const userDetail = (await userDetailRes.json()) as {
-      user: { id: string };
-    };
-    assert.equal(userDetail.user.id, primaryEndUserDbId);
   });
 
   it('9. deleting key invalidates cache immediately while preserving historical api_requests', async () => {

@@ -7,8 +7,6 @@ import type {
   ApiRequestDetail,
   ApiRequestSummary,
   CreateApiKeyInput,
-  EndUserDetail,
-  EndUserSummary,
   LoginInput,
   OverviewStats,
   PaginatedResponse,
@@ -120,13 +118,6 @@ export interface LogsFilterParams {
   search?: string;
 }
 
-export interface UsersFilterParams {
-  page?: number;
-  pageSize?: number;
-  apiKeyId?: string;
-  search?: string;
-}
-
 export const api = {
   login(input: LoginInput): Promise<{ admin: AdminUser }> {
     return request<{ admin: AdminUser }>('/api/admin/auth/login', {
@@ -203,20 +194,6 @@ export const api = {
 
   getLog(id: string): Promise<{ log: ApiRequestDetail }> {
     return request<{ log: ApiRequestDetail }>(`/api/admin/logs/${encodeURIComponent(id)}`);
-  },
-
-  listUsers(params: UsersFilterParams = {}): Promise<PaginatedResponse<EndUserSummary>> {
-    const query = buildQuery({
-      page: params.page,
-      pageSize: params.pageSize,
-      apiKeyId: params.apiKeyId,
-      search: params.search,
-    });
-    return request<PaginatedResponse<EndUserSummary>>(`/api/admin/users${query}`);
-  },
-
-  getUser(id: string): Promise<EndUserDetail> {
-    return request<EndUserDetail>(`/api/admin/users/${encodeURIComponent(id)}`);
   },
 
   getSettings(): Promise<AdminSettingsResponse> {

@@ -326,12 +326,6 @@ export function LogInspectorDrawer({
                     {formatUsd(log.totalCostUsd)}
                   </dd>
                 </div>
-                <div>
-                  <dt className="text-[11px] text-zinc-500">End User</dt>
-                  <dd className="font-mono mt-0.5 truncate text-zinc-300">
-                    {log.endUserExternalId || '—'}
-                  </dd>
-                </div>
               </dl>
 
               {log.errorMessage && (
