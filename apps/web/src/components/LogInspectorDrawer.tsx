@@ -15,6 +15,7 @@ import {
   formatDateTime,
   formatLatency,
   formatNumber,
+  formatUsd,
 } from '../utils/format';
 import { HttpStatusPill } from './StatusBadge';
 import { JsonBlock } from './JsonBlock';
@@ -318,6 +319,15 @@ export function LogInspectorDrawer({
                   <dd className="font-mono-num mt-0.5 text-zinc-200">
                     {formatNumber(log.inputTokens)} / {formatNumber(log.outputTokens)} /{' '}
                     <span className="text-zinc-100">{formatNumber(log.totalTokens)}</span>
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-[11px] text-zinc-500">Cost</dt>
+                  <dd
+                    className="font-mono-num mt-0.5 text-zinc-200"
+                    title={`${formatUsd(log.inputCostUsd)} in / ${formatUsd(log.outputCostUsd)} out`}
+                  >
+                    {formatUsd(log.totalCostUsd)}
                   </dd>
                 </div>
                 <div>

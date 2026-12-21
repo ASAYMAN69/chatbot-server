@@ -1,10 +1,14 @@
 import {
+  APP_VERSION,
   ConversationsQuerySchema,
   CreateApiKeySchema,
   LoginSchema,
   LogsQuerySchema,
+  REQUIRED_SCHEMA_VERSION,
   UpdateApiKeySchema,
+  UpdatePricingSchema,
   UsersQuerySchema,
+  type AdminSettingsResponse,
   type ApiKeyDetail,
   type ApiKeyStatus,
   type ApiKeySummary,
@@ -17,6 +21,7 @@ import {
   type EndUserSummary,
   type OverviewStats,
   type PaginatedResponse,
+  type SystemStatus,
   type TopKeyStats,
 } from '@chatbot/shared';
 import type { FastifyPluginAsync } from 'fastify';
@@ -29,8 +34,10 @@ import {
 } from '../auth/crypto.js';
 import { adminAuthGuard, createSession, destroySession } from '../auth/session.js';
 import { config } from '../config.js';
+import { getSystemMetadata } from '../db/migrate.js';
 import { query } from '../db/pool.js';
 import { invalidateKeyCache } from '../gateway/key-auth.js';
+import { getGlobalPricing, updateGlobalPricing } from '../gateway/pricing.js';
 import { invalidateRateLimitBucket } from '../gateway/rate-limit.js';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -43,6 +50,18 @@ function toIsoString(val: Date | string | null | undefined): string | null {
   if (!val) return null;
   if (val instanceof Date) return val.toISOString();
   return new Date(val).toISOString();
+}
+
+function toNullableNumber(val: string | number | null | undefined): number | null {
+  if (val === null || val === undefined) return null;
+  const num = Number(val);
+  return Number.isFinite(num) ? num : null;
+}
+
+function roundUsd(val: string | number | null | undefined): number {
+  const num = Number(val ?? 0);
+  if (!Number.isFinite(num)) return 0;
+  return Number(num.toFixed(8));
 }
 
 function formatKeyPrefix(secretKey: string): string {
@@ -63,6 +82,8 @@ interface ApiKeyAggRow {
   daily_token_limit: string | number | null;
   monthly_token_limit: string | number | null;
   max_tokens_per_request: number | null;
+  input_cost_per_token: string | number | null;
+  output_cost_per_token: string | number | null;
   allowed_models: string[] | null;
   allowed_origins: string[] | null;
   default_model: string | null;
@@ -74,6 +95,7 @@ interface ApiKeyAggRow {
   updated_at: Date | string;
   total_requests: string | number;
   total_tokens: string | number;
+  total_cost_usd: string | number;
   requests_24h: string | number;
 }
 
@@ -89,12 +111,15 @@ function mapApiKeySummary(row: ApiKeyAggRow): ApiKeySummary {
     dailyTokenLimit: row.daily_token_limit !== null ? Number(row.daily_token_limit) : null,
     monthlyTokenLimit: row.monthly_token_limit !== null ? Number(row.monthly_token_limit) : null,
     maxTokensPerRequest: row.max_tokens_per_request,
+    inputCostPerToken: toNullableNumber(row.input_cost_per_token),
+    outputCostPerToken: toNullableNumber(row.output_cost_per_token),
     allowedModels: row.allowed_models ?? [],
     allowedOrigins: row.allowed_origins ?? [],
     defaultModel: row.default_model,
     enforceSystemPrompt: row.enforce_system_prompt,
     totalRequests: Number(row.total_requests ?? 0),
     totalTokens: Number(row.total_tokens ?? 0),
+    totalCostUsd: roundUsd(row.total_cost_usd),
     requests24h: Number(row.requests_24h ?? 0),
     lastUsedAt: toIsoString(row.last_used_at),
     createdAt: toIsoString(row.created_at) ?? new Date(0).toISOString(),
@@ -115,11 +140,13 @@ const API_KEY_SELECT_SQL = `
     k.id, k.name, k.customer_name, k.key_prefix, k.status,
     k.rpm_limit, k.daily_request_limit, k.daily_token_limit,
     k.monthly_token_limit, k.max_tokens_per_request,
+    k.input_cost_per_token, k.output_cost_per_token,
     k.allowed_models, k.allowed_origins, k.default_model,
     k.system_prompt, k.enforce_system_prompt, k.notes,
     k.last_used_at, k.created_at, k.updated_at,
     COALESCE(stats.total_requests, 0)::int AS total_requests,
     COALESCE(stats.total_tokens, 0)::bigint AS total_tokens,
+    COALESCE(stats.total_cost_usd, 0)::float8 AS total_cost_usd,
     COALESCE(stats.requests_24h, 0)::int AS requests_24h
   FROM api_keys k
   LEFT JOIN (
@@ -127,6 +154,7 @@ const API_KEY_SELECT_SQL = `
       api_key_id,
       COUNT(*)::int AS total_requests,
       COALESCE(SUM(total_tokens), 0)::bigint AS total_tokens,
+      COALESCE(SUM(total_cost_usd), 0)::float8 AS total_cost_usd,
       COUNT(*) FILTER (WHERE created_at >= now() - interval '24 hours')::int AS requests_24h
     FROM api_requests
     WHERE api_key_id IS NOT NULL
@@ -151,6 +179,11 @@ interface RequestRow {
   input_tokens: number;
   output_tokens: number;
   total_tokens: number;
+  input_cost_per_token: string | number;
+  output_cost_per_token: string | number;
+  input_cost_usd: string | number;
+  output_cost_usd: string | number;
+  total_cost_usd: string | number;
   latency_ms: number;
   client_ip: string;
   origin: string;
@@ -177,6 +210,11 @@ function mapRequestSummary(row: RequestRow): ApiRequestSummary {
     inputTokens: Number(row.input_tokens ?? 0),
     outputTokens: Number(row.output_tokens ?? 0),
     totalTokens: Number(row.total_tokens ?? 0),
+    inputCostPerToken: Number(row.input_cost_per_token ?? 0),
+    outputCostPerToken: Number(row.output_cost_per_token ?? 0),
+    inputCostUsd: roundUsd(row.input_cost_usd),
+    outputCostUsd: roundUsd(row.output_cost_usd),
+    totalCostUsd: roundUsd(row.total_cost_usd),
     latencyMs: Number(row.latency_ms ?? 0),
     clientIp: row.client_ip,
     origin: row.origin,
@@ -206,6 +244,7 @@ interface ConversationRow {
   message_count: number;
   total_input_tokens: string | number;
   total_output_tokens: string | number;
+  total_cost_usd: string | number;
   created_at: Date | string;
   updated_at: Date | string;
 }
@@ -223,6 +262,7 @@ function mapConversationSummary(row: ConversationRow): ConversationSummary {
     messageCount: Number(row.message_count ?? 0),
     totalInputTokens: Number(row.total_input_tokens ?? 0),
     totalOutputTokens: Number(row.total_output_tokens ?? 0),
+    totalCostUsd: roundUsd(row.total_cost_usd),
     createdAt: toIsoString(row.created_at) ?? new Date(0).toISOString(),
     updatedAt: toIsoString(row.updated_at) ?? new Date(0).toISOString(),
   };
@@ -239,6 +279,7 @@ interface EndUserRow {
   conversation_count: string | number;
   request_count: string | number;
   total_tokens: string | number;
+  total_cost_usd: string | number;
   first_seen_at: Date | string;
   last_seen_at: Date | string;
 }
@@ -255,6 +296,7 @@ function mapEndUserSummary(row: EndUserRow): EndUserSummary {
     conversationCount: Number(row.conversation_count ?? 0),
     requestCount: Number(row.request_count ?? 0),
     totalTokens: Number(row.total_tokens ?? 0),
+    totalCostUsd: roundUsd(row.total_cost_usd),
     firstSeenAt: toIsoString(row.first_seen_at) ?? new Date(0).toISOString(),
     lastSeenAt: toIsoString(row.last_seen_at) ?? new Date(0).toISOString(),
   };
@@ -315,6 +357,8 @@ export const adminRoutes: FastifyPluginAsync = async (app) => {
             total_input_tokens: string | number;
             total_output_tokens: string | number;
             total_tokens: string | number;
+            total_cost_usd: string | number;
+            cost_24h_usd: string | number;
             error_count: string | number;
             avg_latency_ms: string | number | null;
           }>(`
@@ -324,6 +368,8 @@ export const adminRoutes: FastifyPluginAsync = async (app) => {
               COALESCE(SUM(input_tokens), 0)::bigint AS total_input_tokens,
               COALESCE(SUM(output_tokens), 0)::bigint AS total_output_tokens,
               COALESCE(SUM(total_tokens), 0)::bigint AS total_tokens,
+              COALESCE(SUM(total_cost_usd), 0)::float8 AS total_cost_usd,
+              COALESCE(SUM(total_cost_usd) FILTER (WHERE created_at >= now() - interval '24 hours'), 0)::float8 AS cost_24h_usd,
               COUNT(*) FILTER (WHERE status_code >= 400)::int AS error_count,
               COALESCE(AVG(latency_ms), 0)::float8 AS avg_latency_ms
             FROM api_requests
@@ -341,6 +387,7 @@ export const adminRoutes: FastifyPluginAsync = async (app) => {
             requests: string | number;
             tokens: string | number;
             errors: string | number;
+            cost_usd: string | number;
           }>(`
             WITH days AS (
               SELECT generate_series(
@@ -353,7 +400,8 @@ export const adminRoutes: FastifyPluginAsync = async (app) => {
               to_char(d.day_ts, 'YYYY-MM-DD') AS day,
               COUNT(r.id)::int AS requests,
               COALESCE(SUM(r.total_tokens), 0)::bigint AS tokens,
-              COUNT(r.id) FILTER (WHERE r.status_code >= 400)::int AS errors
+              COUNT(r.id) FILTER (WHERE r.status_code >= 400)::int AS errors,
+              COALESCE(SUM(r.total_cost_usd), 0)::float8 AS cost_usd
             FROM days d
             LEFT JOIN api_requests r
               ON (r.created_at AT TIME ZONE 'UTC') >= d.day_ts
@@ -369,6 +417,7 @@ export const adminRoutes: FastifyPluginAsync = async (app) => {
             requests: string | number;
             tokens: string | number;
             errors: string | number;
+            cost_usd: string | number;
           }>(`
             SELECT
               r.api_key_id,
@@ -377,7 +426,8 @@ export const adminRoutes: FastifyPluginAsync = async (app) => {
               COALESCE(k.status, 'deleted') AS status,
               COUNT(*)::int AS requests,
               COALESCE(SUM(r.total_tokens), 0)::bigint AS tokens,
-              COUNT(*) FILTER (WHERE r.status_code >= 400)::int AS errors
+              COUNT(*) FILTER (WHERE r.status_code >= 400)::int AS errors,
+              COALESCE(SUM(r.total_cost_usd), 0)::float8 AS cost_usd
             FROM api_requests r
             LEFT JOIN api_keys k ON k.id = r.api_key_id
             GROUP BY r.api_key_id, k.name, k.customer_name, k.status
@@ -393,6 +443,8 @@ export const adminRoutes: FastifyPluginAsync = async (app) => {
               r.endpoint, r.model, r.stream, r.status_code, r.error_message,
               r.input_text_preview, r.output_text_preview,
               r.input_tokens, r.output_tokens, r.total_tokens,
+              r.input_cost_per_token, r.output_cost_per_token,
+              r.input_cost_usd, r.output_cost_usd, r.total_cost_usd,
               r.latency_ms, r.client_ip, r.origin, r.created_at
             FROM api_requests r
             LEFT JOIN api_keys k ON k.id = r.api_key_id
@@ -412,6 +464,7 @@ export const adminRoutes: FastifyPluginAsync = async (app) => {
         requests: Number(r.requests ?? 0),
         tokens: Number(r.tokens ?? 0),
         errors: Number(r.errors ?? 0),
+        costUsd: roundUsd(r.cost_usd),
       }));
 
       const topKeys: TopKeyStats[] = topKeysRes.rows.map((r) => ({
@@ -422,6 +475,7 @@ export const adminRoutes: FastifyPluginAsync = async (app) => {
         requests: Number(r.requests ?? 0),
         tokens: Number(r.tokens ?? 0),
         errors: Number(r.errors ?? 0),
+        costUsd: roundUsd(r.cost_usd),
       }));
 
       const stats: OverviewStats = {
@@ -431,6 +485,8 @@ export const adminRoutes: FastifyPluginAsync = async (app) => {
           totalInputTokens: Number(kpi?.total_input_tokens ?? 0),
           totalOutputTokens: Number(kpi?.total_output_tokens ?? 0),
           totalTokens: Number(kpi?.total_tokens ?? 0),
+          totalCostUsd: roundUsd(kpi?.total_cost_usd),
+          cost24hUsd: roundUsd(kpi?.cost_24h_usd),
           activeKeys: Number(keyCounts?.active_keys ?? 0),
           totalKeys: Number(keyCounts?.total_keys ?? 0),
           errorRate: totalRequests > 0 ? Math.round((errorCount / totalRequests) * 10000) / 10000 : 0,
@@ -444,6 +500,38 @@ export const adminRoutes: FastifyPluginAsync = async (app) => {
       };
 
       return reply.code(200).send(stats);
+    });
+
+    // Settings (Global Pricing + System Metadata)
+    protectedApp.get('/api/admin/settings', async (_req, reply) => {
+      const [pricing, meta] = await Promise.all([getGlobalPricing(), getSystemMetadata()]);
+      const system: SystemStatus = {
+        appVersion: APP_VERSION,
+        schemaVersion: meta.schemaVersion,
+        requiredSchemaVersion: REQUIRED_SCHEMA_VERSION,
+        encryptionKeyId: meta.encryptionKeyId,
+        encryptionKeyFingerprintPrefix: meta.encryptionKeyFingerprint.slice(0, 16),
+        encryptionVerified: Boolean(meta.encryptionKeyFingerprint),
+        migrations: meta.migrations,
+      };
+      const response: AdminSettingsResponse = {
+        pricing,
+        system,
+      };
+      return reply.code(200).send(response);
+    });
+
+    protectedApp.patch('/api/admin/settings/pricing', async (req, reply) => {
+      const parsed = UpdatePricingSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return reply.code(400).send({
+          error: 'Validation failed',
+          details: parsed.error.issues.map((i) => ({ path: i.path.join('.'), message: i.message })),
+        });
+      }
+
+      const pricing = await updateGlobalPricing(parsed.data);
+      return reply.code(200).send({ pricing });
     });
 
     // API Keys CRUD
@@ -465,19 +553,21 @@ export const adminRoutes: FastifyPluginAsync = async (app) => {
       const secretKey = generatePublicApiKey();
       const keyPrefix = formatKeyPrefix(secretKey);
       const keyHash = sha256Hex(secretKey);
-      const keyEncrypted = encryptSecret(secretKey, config.encryptionKey);
+      const keyEncrypted = encryptSecret(secretKey, config.encryptionKey, config.encryptionKeyId);
 
       const inserted = await query<{ id: string }>(
         `INSERT INTO api_keys (
-           name, customer_name, key_prefix, key_hash, key_encrypted, status,
+           name, customer_name, key_prefix, key_hash, key_encrypted, encryption_key_id, status,
            rpm_limit, daily_request_limit, daily_token_limit, monthly_token_limit,
-           max_tokens_per_request, allowed_models, allowed_origins,
+           max_tokens_per_request, input_cost_per_token, output_cost_per_token,
+           allowed_models, allowed_origins,
            default_model, system_prompt, enforce_system_prompt, notes
          ) VALUES (
-           $1, $2, $3, $4, $5, $6,
-           $7, $8, $9, $10,
-           $11, $12::text[], $13::text[],
-           $14, $15, $16, $17
+           $1, $2, $3, $4, $5, $6, $7,
+           $8, $9, $10, $11,
+           $12, $13, $14,
+           $15::text[], $16::text[],
+           $17, $18, $19, $20
          )
          RETURNING id`,
         [
@@ -486,12 +576,15 @@ export const adminRoutes: FastifyPluginAsync = async (app) => {
           keyPrefix,
           keyHash,
           keyEncrypted,
+          config.encryptionKeyId,
           data.status ?? 'live',
           data.rpmLimit ?? null,
           data.dailyRequestLimit ?? null,
           data.dailyTokenLimit ?? null,
           data.monthlyTokenLimit ?? null,
           data.maxTokensPerRequest ?? null,
+          data.inputCostPerToken ?? null,
+          data.outputCostPerToken ?? null,
           data.allowedModels ?? [],
           data.allowedOrigins ?? [],
           data.defaultModel ? data.defaultModel : null,
@@ -584,6 +677,10 @@ export const adminRoutes: FastifyPluginAsync = async (app) => {
         pushField('monthly_token_limit', data.monthlyTokenLimit);
       if (data.maxTokensPerRequest !== undefined)
         pushField('max_tokens_per_request', data.maxTokensPerRequest);
+      if (data.inputCostPerToken !== undefined)
+        pushField('input_cost_per_token', data.inputCostPerToken);
+      if (data.outputCostPerToken !== undefined)
+        pushField('output_cost_per_token', data.outputCostPerToken);
       if (data.allowedModels !== undefined) pushField('allowed_models', data.allowedModels, '::text[]');
       if (data.allowedOrigins !== undefined)
         pushField('allowed_origins', data.allowedOrigins, '::text[]');
@@ -718,6 +815,8 @@ export const adminRoutes: FastifyPluginAsync = async (app) => {
            r.endpoint, r.model, r.stream, r.status_code, r.error_message,
            r.input_text_preview, r.output_text_preview,
            r.input_tokens, r.output_tokens, r.total_tokens,
+           r.input_cost_per_token, r.output_cost_per_token,
+           r.input_cost_usd, r.output_cost_usd, r.total_cost_usd,
            r.latency_ms, r.client_ip, r.origin, r.created_at
          FROM api_requests r
          LEFT JOIN api_keys k ON k.id = r.api_key_id
@@ -753,6 +852,8 @@ export const adminRoutes: FastifyPluginAsync = async (app) => {
            r.request_payload, r.response_payload,
            r.input_text_preview, r.output_text_preview,
            r.input_tokens, r.output_tokens, r.total_tokens,
+           r.input_cost_per_token, r.output_cost_per_token,
+           r.input_cost_usd, r.output_cost_usd, r.total_cost_usd,
            r.latency_ms, r.client_ip, r.origin, r.created_at
          FROM api_requests r
          LEFT JOIN api_keys k ON k.id = r.api_key_id
@@ -817,7 +918,7 @@ export const adminRoutes: FastifyPluginAsync = async (app) => {
            c.end_user_id, eu.external_user_id AS end_user_external_id,
            eu.display_name AS end_user_name,
            c.external_session_id, c.title, c.message_count,
-           c.total_input_tokens, c.total_output_tokens,
+           c.total_input_tokens, c.total_output_tokens, c.total_cost_usd,
            c.created_at, c.updated_at
          FROM conversations c
          INNER JOIN api_keys k ON k.id = c.api_key_id
@@ -850,7 +951,7 @@ export const adminRoutes: FastifyPluginAsync = async (app) => {
              c.end_user_id, eu.external_user_id AS end_user_external_id,
              eu.display_name AS end_user_name,
              c.external_session_id, c.title, c.message_count,
-             c.total_input_tokens, c.total_output_tokens,
+             c.total_input_tokens, c.total_output_tokens, c.total_cost_usd,
              c.created_at, c.updated_at
            FROM conversations c
            INNER JOIN api_keys k ON k.id = c.api_key_id
@@ -869,6 +970,8 @@ export const adminRoutes: FastifyPluginAsync = async (app) => {
              r.request_payload, r.response_payload,
              r.input_text_preview, r.output_text_preview,
              r.input_tokens, r.output_tokens, r.total_tokens,
+             r.input_cost_per_token, r.output_cost_per_token,
+             r.input_cost_usd, r.output_cost_usd, r.total_cost_usd,
              r.latency_ms, r.client_ip, r.origin, r.created_at
            FROM api_requests r
            LEFT JOIN api_keys k ON k.id = r.api_key_id
@@ -934,6 +1037,7 @@ export const adminRoutes: FastifyPluginAsync = async (app) => {
            COALESCE(cs.conversation_count, 0)::int AS conversation_count,
            COALESCE(rs.request_count, 0)::int AS request_count,
            COALESCE(rs.total_tokens, 0)::bigint AS total_tokens,
+           COALESCE(rs.total_cost_usd, 0)::float8 AS total_cost_usd,
            eu.first_seen_at, eu.last_seen_at
          FROM end_users eu
          INNER JOIN api_keys k ON k.id = eu.api_key_id
@@ -944,7 +1048,11 @@ export const adminRoutes: FastifyPluginAsync = async (app) => {
            GROUP BY end_user_id
          ) cs ON cs.end_user_id = eu.id
          LEFT JOIN (
-           SELECT end_user_id, COUNT(*)::int AS request_count, COALESCE(SUM(total_tokens), 0)::bigint AS total_tokens
+           SELECT
+             end_user_id,
+             COUNT(*)::int AS request_count,
+             COALESCE(SUM(total_tokens), 0)::bigint AS total_tokens,
+             COALESCE(SUM(total_cost_usd), 0)::float8 AS total_cost_usd
            FROM api_requests
            WHERE end_user_id IS NOT NULL
            GROUP BY end_user_id
@@ -978,6 +1086,7 @@ export const adminRoutes: FastifyPluginAsync = async (app) => {
              COALESCE(cs.conversation_count, 0)::int AS conversation_count,
              COALESCE(rs.request_count, 0)::int AS request_count,
              COALESCE(rs.total_tokens, 0)::bigint AS total_tokens,
+             COALESCE(rs.total_cost_usd, 0)::float8 AS total_cost_usd,
              eu.first_seen_at, eu.last_seen_at
            FROM end_users eu
            INNER JOIN api_keys k ON k.id = eu.api_key_id
@@ -988,7 +1097,11 @@ export const adminRoutes: FastifyPluginAsync = async (app) => {
              GROUP BY end_user_id
            ) cs ON cs.end_user_id = eu.id
            LEFT JOIN (
-             SELECT end_user_id, COUNT(*)::int AS request_count, COALESCE(SUM(total_tokens), 0)::bigint AS total_tokens
+             SELECT
+               end_user_id,
+               COUNT(*)::int AS request_count,
+               COALESCE(SUM(total_tokens), 0)::bigint AS total_tokens,
+               COALESCE(SUM(total_cost_usd), 0)::float8 AS total_cost_usd
              FROM api_requests
              WHERE end_user_id IS NOT NULL
              GROUP BY end_user_id
@@ -1003,7 +1116,7 @@ export const adminRoutes: FastifyPluginAsync = async (app) => {
              c.end_user_id, eu.external_user_id AS end_user_external_id,
              eu.display_name AS end_user_name,
              c.external_session_id, c.title, c.message_count,
-             c.total_input_tokens, c.total_output_tokens,
+             c.total_input_tokens, c.total_output_tokens, c.total_cost_usd,
              c.created_at, c.updated_at
            FROM conversations c
            INNER JOIN api_keys k ON k.id = c.api_key_id

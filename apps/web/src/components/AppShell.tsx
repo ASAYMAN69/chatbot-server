@@ -7,13 +7,14 @@ import {
   Menu,
   MessageSquare,
   ScrollText,
+  Settings,
   Users,
   X,
 } from 'lucide-react';
 import type { AdminUser } from '@chatbot/shared';
 import { cn } from '../utils/format';
 
-export type NavTab = 'overview' | 'keys' | 'logs' | 'conversations' | 'users';
+export type NavTab = 'overview' | 'keys' | 'logs' | 'conversations' | 'users' | 'settings';
 
 const NAV_ITEMS: Array<{
   id: NavTab;
@@ -25,6 +26,7 @@ const NAV_ITEMS: Array<{
   { id: 'logs', label: 'API Logs', icon: ScrollText },
   { id: 'conversations', label: 'Conversations', icon: MessageSquare },
   { id: 'users', label: 'End Users', icon: Users },
+  { id: 'settings', label: 'Settings', icon: Settings },
 ];
 
 interface AppShellProps {

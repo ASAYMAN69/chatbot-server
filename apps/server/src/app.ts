@@ -4,6 +4,7 @@ import { config } from './config.js';
 import { adminRoutes } from './routes/admin.js';
 import { gatewayRoutes } from './routes/gateway.js';
 import { healthRoutes } from './routes/health.js';
+import { keyPortalRoutes } from './routes/key-portal.js';
 import { registerStaticAndSpa } from './static.js';
 
 export interface BuildAppOptions {
@@ -40,6 +41,8 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     upstreamApiKey: options.upstreamApiKey ?? config.upstreamApiKey,
     upstreamAnthropicVersion: options.upstreamAnthropicVersion ?? config.upstreamAnthropicVersion,
   });
+
+  await app.register(keyPortalRoutes);
 
   await app.register(adminRoutes);
 

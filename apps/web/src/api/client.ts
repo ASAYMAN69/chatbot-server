@@ -1,4 +1,5 @@
 import type {
+  AdminSettingsResponse,
   AdminUser,
   ApiKeyCreateResponse,
   ApiKeyDetail,
@@ -13,7 +14,9 @@ import type {
   LoginInput,
   OverviewStats,
   PaginatedResponse,
+  PricingSettings,
   UpdateApiKeyInput,
+  UpdatePricingInput,
 } from '@chatbot/shared';
 
 export class ApiError extends Error {
@@ -241,5 +244,16 @@ export const api = {
 
   getUser(id: string): Promise<EndUserDetail> {
     return request<EndUserDetail>(`/api/admin/users/${encodeURIComponent(id)}`);
+  },
+
+  getSettings(): Promise<AdminSettingsResponse> {
+    return request<AdminSettingsResponse>('/api/admin/settings');
+  },
+
+  updatePricing(input: UpdatePricingInput): Promise<{ pricing: PricingSettings }> {
+    return request<{ pricing: PricingSettings }>('/api/admin/settings/pricing', {
+      method: 'PATCH',
+      body: input,
+    });
   },
 };

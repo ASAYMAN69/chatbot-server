@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 import type { ApiKeyCreateResponse, ApiKeyDetail, ApiKeyStatus, ApiKeySummary } from '@chatbot/shared';
 import { api, ApiError } from '../api/client';
-import { cn, formatCompact, formatNumber, formatRelativeTime } from '../utils/format';
+import { cn, formatCompact, formatNumber, formatRelativeTime, formatUsd } from '../utils/format';
 import { KeyStatusBadge } from '../components/StatusBadge';
 import { KeyFormModal } from '../components/KeyFormModal';
 import { KeySnippetModal } from '../components/KeySnippetModal';
@@ -388,6 +388,9 @@ export function ApiKeysPage({ onNavigateLogs }: ApiKeysPageProps) {
                         </div>
                         <div className="mt-0.5 text-[11px] text-zinc-400">
                           {formatCompact(key.totalRequests)} req · {formatCompact(key.totalTokens)} tok
+                        </div>
+                        <div className="mt-0.5 text-[11px] text-zinc-300">
+                          {formatUsd(key.totalCostUsd)}
                         </div>
                       </td>
 

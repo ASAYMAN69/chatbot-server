@@ -15,6 +15,7 @@ import {
   formatLatency,
   formatNumber,
   formatRelativeTime,
+  formatUsd,
 } from '../utils/format';
 import { HttpStatusPill } from '../components/StatusBadge';
 
@@ -297,6 +298,7 @@ export function RequestsLogPage({ initialApiKeyId = '', onOpenLog }: RequestsLog
                   <th className="px-2.5 py-2.5 font-medium">Key / Model</th>
                   <th className="px-2.5 py-2.5 font-medium">Input / Output Preview</th>
                   <th className="px-2.5 py-2.5 text-right font-medium">Tokens</th>
+                  <th className="px-2.5 py-2.5 text-right font-medium">Cost</th>
                   <th className="px-2.5 py-2.5 text-right font-medium">Latency</th>
                   <th className="px-3 py-2.5 text-right font-medium" aria-label="Inspect" />
                 </tr>
@@ -346,6 +348,12 @@ export function RequestsLogPage({ initialApiKeyId = '', onOpenLog }: RequestsLog
                       <div className="text-[10px] text-zinc-500">
                         {formatNumber(row.inputTokens)}/{formatNumber(row.outputTokens)}
                       </div>
+                    </td>
+                    <td
+                      className="font-mono-num px-2.5 py-2.5 text-right align-top whitespace-nowrap text-zinc-300"
+                      title={`${formatUsd(row.inputCostUsd)} in / ${formatUsd(row.outputCostUsd)} out`}
+                    >
+                      {formatUsd(row.totalCostUsd)}
                     </td>
                     <td className="font-mono-num px-2.5 py-2.5 text-right align-top whitespace-nowrap text-zinc-300">
                       {formatLatency(row.latencyMs)}
