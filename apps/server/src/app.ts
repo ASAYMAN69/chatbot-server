@@ -34,12 +34,21 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     secret: config.sessionSecret,
   });
 
-  await app.register(healthRoutes);
+  const upstreamBaseUrl = options.upstreamBaseUrl ?? config.upstreamBaseUrl;
+  const upstreamApiKey = options.upstreamApiKey ?? config.upstreamApiKey;
+  const upstreamAnthropicVersion =
+    options.upstreamAnthropicVersion ?? config.upstreamAnthropicVersion;
+
+  await app.register(healthRoutes, {
+    upstreamBaseUrl,
+    upstreamApiKey,
+    upstreamAnthropicVersion,
+  });
 
   await app.register(gatewayRoutes, {
-    upstreamBaseUrl: options.upstreamBaseUrl ?? config.upstreamBaseUrl,
-    upstreamApiKey: options.upstreamApiKey ?? config.upstreamApiKey,
-    upstreamAnthropicVersion: options.upstreamAnthropicVersion ?? config.upstreamAnthropicVersion,
+    upstreamBaseUrl,
+    upstreamApiKey,
+    upstreamAnthropicVersion,
   });
 
   await app.register(keyPortalRoutes);
