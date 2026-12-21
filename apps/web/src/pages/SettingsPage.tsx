@@ -1,3 +1,5 @@
+import { ADMIN_BASE_PATH } from '@chatbot/shared';
+
 export function SettingsPage() {
   return (
     <div className="mx-auto max-w-[1040px] space-y-5 p-4 sm:p-6">
@@ -8,7 +10,7 @@ export function SettingsPage() {
         <div className="space-y-2 p-5 text-xs leading-relaxed text-zinc-400">
           <p>
             Token pricing is configured per API key. Open{' '}
-            <a href="/keys" className="text-zinc-200 underline hover:text-white">
+            <a href={`${ADMIN_BASE_PATH}/keys`} className="text-zinc-200 underline hover:text-white">
               API Keys
             </a>{' '}
             and edit a key to change its input/output $/token.

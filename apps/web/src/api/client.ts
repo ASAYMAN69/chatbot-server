@@ -1,3 +1,4 @@
+import { ADMIN_API_PREFIX } from '@chatbot/shared';
 import type {
   AdminUser,
   ApiKeyCreateResponse,
@@ -117,7 +118,7 @@ export interface LogsFilterParams {
 
 export const api = {
   login(input: LoginInput): Promise<{ admin: AdminUser }> {
-    return request<{ admin: AdminUser }>('/api/admin/auth/login', {
+    return request<{ admin: AdminUser }>(`${ADMIN_API_PREFIX}/auth/login`, {
       method: 'POST',
       body: input,
       skipUnauthorizedHook: true,
@@ -125,53 +126,53 @@ export const api = {
   },
 
   logout(): Promise<{ ok: true }> {
-    return request<{ ok: true }>('/api/admin/auth/logout', {
+    return request<{ ok: true }>(`${ADMIN_API_PREFIX}/auth/logout`, {
       method: 'POST',
       skipUnauthorizedHook: true,
     });
   },
 
   me(): Promise<{ admin: AdminUser }> {
-    return request<{ admin: AdminUser }>('/api/admin/auth/me', {
+    return request<{ admin: AdminUser }>(`${ADMIN_API_PREFIX}/auth/me`, {
       method: 'GET',
       skipUnauthorizedHook: true,
     });
   },
 
   overview(): Promise<OverviewStats> {
-    return request<OverviewStats>('/api/admin/overview');
+    return request<OverviewStats>(`${ADMIN_API_PREFIX}/overview`);
   },
 
   listKeys(): Promise<{ items: ApiKeySummary[] }> {
-    return request<{ items: ApiKeySummary[] }>('/api/admin/keys');
+    return request<{ items: ApiKeySummary[] }>(`${ADMIN_API_PREFIX}/keys`);
   },
 
   createKey(input: CreateApiKeyInput): Promise<ApiKeyCreateResponse> {
-    return request<ApiKeyCreateResponse>('/api/admin/keys', {
+    return request<ApiKeyCreateResponse>(`${ADMIN_API_PREFIX}/keys`, {
       method: 'POST',
       body: input,
     });
   },
 
   getKey(id: string): Promise<{ key: ApiKeyDetail }> {
-    return request<{ key: ApiKeyDetail }>(`/api/admin/keys/${encodeURIComponent(id)}`);
+    return request<{ key: ApiKeyDetail }>(`${ADMIN_API_PREFIX}/keys/${encodeURIComponent(id)}`);
   },
 
   revealKey(id: string): Promise<{ secretKey: string }> {
-    return request<{ secretKey: string }>(`/api/admin/keys/${encodeURIComponent(id)}/reveal`, {
+    return request<{ secretKey: string }>(`${ADMIN_API_PREFIX}/keys/${encodeURIComponent(id)}/reveal`, {
       method: 'POST',
     });
   },
 
   updateKey(id: string, input: UpdateApiKeyInput): Promise<{ key: ApiKeyDetail }> {
-    return request<{ key: ApiKeyDetail }>(`/api/admin/keys/${encodeURIComponent(id)}`, {
+    return request<{ key: ApiKeyDetail }>(`${ADMIN_API_PREFIX}/keys/${encodeURIComponent(id)}`, {
       method: 'PATCH',
       body: input,
     });
   },
 
   deleteKey(id: string): Promise<{ ok: true }> {
-    return request<{ ok: true }>(`/api/admin/keys/${encodeURIComponent(id)}`, {
+    return request<{ ok: true }>(`${ADMIN_API_PREFIX}/keys/${encodeURIComponent(id)}`, {
       method: 'DELETE',
     });
   },
@@ -186,10 +187,10 @@ export const api = {
       model: params.model,
       search: params.search,
     });
-    return request<PaginatedResponse<ApiRequestSummary>>(`/api/admin/logs${query}`);
+    return request<PaginatedResponse<ApiRequestSummary>>(`${ADMIN_API_PREFIX}/logs${query}`);
   },
 
   getLog(id: string): Promise<{ log: ApiRequestDetail }> {
-    return request<{ log: ApiRequestDetail }>(`/api/admin/logs/${encodeURIComponent(id)}`);
+    return request<{ log: ApiRequestDetail }>(`${ADMIN_API_PREFIX}/logs/${encodeURIComponent(id)}`);
   },
 };

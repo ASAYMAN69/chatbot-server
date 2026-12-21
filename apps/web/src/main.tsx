@@ -2,6 +2,7 @@ import { StrictMode, useCallback, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Activity } from 'lucide-react';
 import type { ApiRequestDetail } from '@chatbot/shared';
+import { ADMIN_BASE_PATH } from '@chatbot/shared';
 import './index.css';
 import { api, setUnauthorizedHandler } from './api/client';
 import { ToastProvider } from './components/Toast';
@@ -25,7 +26,7 @@ function loginRedirectTarget(): string {
   if (next && next.startsWith('/') && !next.startsWith('//')) {
     return next;
   }
-  return '/overview';
+  return `${ADMIN_BASE_PATH}/overview`;
 }
 
 function LoginEntry() {
@@ -43,7 +44,7 @@ function ConsolePage({ page }: { page: NavTab }) {
   useEffect(() => {
     setUnauthorizedHandler(() => {
       const next = encodeURIComponent(window.location.pathname + window.location.search);
-      window.location.assign(`/login?next=${next}`);
+      window.location.assign(`${ADMIN_BASE_PATH}/login?next=${next}`);
     });
     return () => setUnauthorizedHandler(null);
   }, []);
@@ -58,7 +59,7 @@ function ConsolePage({ page }: { page: NavTab }) {
       .catch(() => {
         if (!cancelled) {
           const next = encodeURIComponent(window.location.pathname + window.location.search);
-          window.location.replace(`/login?next=${next}`);
+          window.location.replace(`${ADMIN_BASE_PATH}/login?next=${next}`);
         }
       })
       .finally(() => {
@@ -75,15 +76,15 @@ function ConsolePage({ page }: { page: NavTab }) {
     } catch {
       // Clear local session regardless
     }
-    window.location.assign('/login');
+    window.location.assign(`${ADMIN_BASE_PATH}/login`);
   }, []);
 
   const navigateLogs = useCallback((apiKeyId?: string) => {
-    window.location.assign(apiKeyId ? `/logs?apiKeyId=${encodeURIComponent(apiKeyId)}` : '/logs');
+    window.location.assign(apiKeyId ? `${ADMIN_BASE_PATH}/logs?apiKeyId=${encodeURIComponent(apiKeyId)}` : `${ADMIN_BASE_PATH}/logs`);
   }, []);
 
   const navigateKeys = useCallback(() => {
-    window.location.assign('/keys');
+    window.location.assign(`${ADMIN_BASE_PATH}/keys`);
   }, []);
 
   const openLogById = useCallback((logId: string) => {
