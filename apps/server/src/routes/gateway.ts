@@ -1,4 +1,3 @@
-import crypto from 'node:crypto';
 import { ChatRequestSchema } from '@chatbot/shared';
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 import {
@@ -9,11 +8,6 @@ import {
   resolveApiKey,
   type AuthenticatedApiKey,
 } from '../gateway/key-auth.js';
-import {
-  loadConversationHistory,
-  resolveOrCreateConversation,
-  upsertEndUser,
-} from '../gateway/logger.js';
 import {
   buildGatewayCorsHeaders,
   proxyAnthropicMessages,
@@ -141,49 +135,6 @@ export const gatewayRoutes: FastifyPluginAsync<GatewayRouteOptions> = async (app
     const allowed = await enforceLimits(apiKey, reply);
     if (!allowed) return;
 
-    const metadata =
-      body.metadata && typeof body.metadata === 'object' && !Array.isArray(body.metadata)
-        ? (body.metadata as Record<string, unknown>)
-        : undefined;
-    const metadataUserId =
-      metadata && typeof metadata.user_id === 'string' && metadata.user_id.trim().length > 0
-        ? metadata.user_id.trim()
-        : undefined;
-
-    const externalUserId = getHeaderString(req, 'x-user-id') ?? metadataUserId;
-    const displayName = getHeaderString(req, 'x-user-name');
-    const email = getHeaderString(req, 'x-user-email');
-    const externalSessionId =
-      getHeaderString(req, 'x-session-id') ?? getHeaderString(req, 'x-conversation-id');
-
-    const endUserId = externalUserId
-      ? await upsertEndUser(apiKey.id, {
-          externalUserId,
-          displayName,
-          email,
-        })
-      : null;
-
-    const firstUserText = (() => {
-      if (!Array.isArray(body.messages)) return '';
-      const first = body.messages.find(
-        (m) => m && typeof m === 'object' && (m as Record<string, unknown>).role === 'user',
-      ) as Record<string, unknown> | undefined;
-      if (!first) return '';
-      if (typeof first.content === 'string') return first.content;
-      if (Array.isArray(first.content)) {
-        const textBlock = first.content.find(
-          (b) => b && typeof b === 'object' && typeof (b as Record<string, unknown>).text === 'string',
-        ) as Record<string, unknown> | undefined;
-        return typeof textBlock?.text === 'string' ? textBlock.text : '';
-      }
-      return '';
-    })();
-
-    const conversation = externalSessionId
-      ? await resolveOrCreateConversation(apiKey.id, endUserId, externalSessionId, firstUserText)
-      : null;
-
     await proxyAnthropicMessages({
       req,
       reply,
@@ -193,8 +144,6 @@ export const gatewayRoutes: FastifyPluginAsync<GatewayRouteOptions> = async (app
       upstreamBaseUrl: opts.upstreamBaseUrl,
       upstreamApiKey: opts.upstreamApiKey,
       upstreamAnthropicVersion: opts.upstreamAnthropicVersion,
-      conversationId: conversation?.id ?? null,
-      endUserId,
       originalPayloadForLog: req.body as Record<string, unknown>,
       corsOrigin: getHeaderString(req, 'origin'),
     });
@@ -229,34 +178,7 @@ export const gatewayRoutes: FastifyPluginAsync<GatewayRouteOptions> = async (app
     const allowed = await enforceLimits(apiKey, reply);
     if (!allowed) return;
 
-    const externalUserId = input.user?.id ?? getHeaderString(req, 'x-user-id');
-    const displayName = input.user?.name ?? getHeaderString(req, 'x-user-name');
-    const email = input.user?.email ?? getHeaderString(req, 'x-user-email');
-
-    const endUserId = externalUserId
-      ? await upsertEndUser(apiKey.id, {
-          externalUserId,
-          displayName,
-          email,
-          metadata: input.user?.metadata,
-        })
-      : null;
-
-    const requestedSessionId =
-      input.conversation_id ??
-      getHeaderString(req, 'x-session-id') ??
-      getHeaderString(req, 'x-conversation-id') ??
-      crypto.randomUUID();
-
-    const conversation = await resolveOrCreateConversation(
-      apiKey.id,
-      endUserId,
-      requestedSessionId,
-      input.message,
-    );
-
-    const history = conversation ? await loadConversationHistory(conversation.id, 20) : [];
-    const messages = [...history, { role: 'user' as const, content: input.message }];
+    const messages = [{ role: 'user' as const, content: input.message }];
 
     const anthropicPayload: Record<string, unknown> = {
       model,
@@ -269,8 +191,6 @@ export const gatewayRoutes: FastifyPluginAsync<GatewayRouteOptions> = async (app
       anthropicPayload.system = input.system;
     }
 
-    const effectiveSessionId = conversation?.externalSessionId ?? requestedSessionId;
-
     await proxyAnthropicMessages({
       req,
       reply,
@@ -280,8 +200,6 @@ export const gatewayRoutes: FastifyPluginAsync<GatewayRouteOptions> = async (app
       upstreamBaseUrl: opts.upstreamBaseUrl,
       upstreamApiKey: opts.upstreamApiKey,
       upstreamAnthropicVersion: opts.upstreamAnthropicVersion,
-      conversationId: conversation?.id ?? null,
-      endUserId,
       originalPayloadForLog: anthropicPayload,
       corsOrigin: getHeaderString(req, 'origin'),
       onNonStreamResult: input.stream
@@ -294,7 +212,6 @@ export const gatewayRoutes: FastifyPluginAsync<GatewayRouteOptions> = async (app
             outputTokens,
             totalCostUsd,
           }) => ({
-            conversation_id: effectiveSessionId,
             request_id: requestId,
             model: resolvedModel,
             reply: replyText,

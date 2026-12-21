@@ -73,9 +73,6 @@ export interface ApiRequestSummary {
   id: string;
   apiKeyId: string | null;
   apiKeyName: string;
-  conversationId: string | null;
-  endUserId: string | null;
-  endUserExternalId: string | null;
   endpoint: string;
   model: string;
   stream: boolean;
@@ -100,49 +97,6 @@ export interface ApiRequestSummary {
 export interface ApiRequestDetail extends ApiRequestSummary {
   requestPayload: Record<string, unknown>;
   responsePayload: Record<string, unknown>;
-}
-
-export interface ConversationSummary {
-  id: string;
-  apiKeyId: string;
-  apiKeyName: string;
-  endUserId: string | null;
-  endUserExternalId: string | null;
-  endUserName: string | null;
-  externalSessionId: string | null;
-  title: string;
-  messageCount: number;
-  totalInputTokens: number;
-  totalOutputTokens: number;
-  totalCostUsd: number;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface ConversationDetail {
-  conversation: ConversationSummary;
-  requests: ApiRequestDetail[];
-}
-
-export interface EndUserSummary {
-  id: string;
-  apiKeyId: string;
-  apiKeyName: string;
-  externalUserId: string;
-  displayName: string | null;
-  email: string | null;
-  metadata: Record<string, unknown>;
-  conversationCount: number;
-  requestCount: number;
-  totalTokens: number;
-  totalCostUsd: number;
-  firstSeenAt: string;
-  lastSeenAt: string;
-}
-
-export interface EndUserDetail {
-  user: EndUserSummary;
-  conversations: ConversationSummary[];
 }
 
 export interface DailySeriesPoint {
@@ -177,8 +131,6 @@ export interface OverviewStats {
     totalKeys: number;
     errorRate: number;
     avgLatencyMs: number;
-    totalConversations: number;
-    totalEndUsers: number;
   };
   dailySeries: DailySeriesPoint[];
   topKeys: TopKeyStats[];

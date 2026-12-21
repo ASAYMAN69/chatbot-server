@@ -5,9 +5,7 @@ import {
   Clock,
   DollarSign,
   KeyRound,
-  MessageSquare,
   RefreshCw,
-  Users,
   Zap,
 } from 'lucide-react';
 import type { DailySeriesPoint, OverviewStats } from '@chatbot/shared';
@@ -28,8 +26,6 @@ interface OverviewPageProps {
   onOpenLog: (logId: string) => void;
   onNavigateLogs: (apiKeyId?: string) => void;
   onNavigateKeys: () => void;
-  onNavigateConversations: () => void;
-  onNavigateUsers: () => void;
 }
 
 type ChartMetric = 'requests' | 'tokens' | 'spend';
@@ -267,8 +263,6 @@ export function OverviewPage({
   onOpenLog,
   onNavigateLogs,
   onNavigateKeys,
-  onNavigateConversations,
-  onNavigateUsers,
 }: OverviewPageProps) {
   const [stats, setStats] = useState<OverviewStats | null>(null);
   const [loading, setLoading] = useState(true);
@@ -339,30 +333,6 @@ export function OverviewPage({
   return (
     <div className="mx-auto max-w-[1440px] space-y-5 p-4 sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-4 text-[11px] text-zinc-400">
-          <button
-            type="button"
-            onClick={onNavigateConversations}
-            className="inline-flex items-center gap-1.5 transition-colors hover:text-zinc-200"
-          >
-            <MessageSquare className="h-3.5 w-3.5 text-zinc-500" />
-            <span className="font-mono-num text-zinc-200">
-              {formatNumber(kpis.totalConversations)}
-            </span>
-            <span>conversations</span>
-          </button>
-          <button
-            type="button"
-            onClick={onNavigateUsers}
-            className="inline-flex items-center gap-1.5 transition-colors hover:text-zinc-200"
-          >
-            <Users className="h-3.5 w-3.5 text-zinc-500" />
-            <span className="font-mono-num text-zinc-200">
-              {formatNumber(kpis.totalEndUsers)}
-            </span>
-            <span>end users</span>
-          </button>
-        </div>
         <button
           type="button"
           onClick={() => void load(true)}

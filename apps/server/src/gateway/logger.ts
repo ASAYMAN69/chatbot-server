@@ -1,4 +1,4 @@
-import { pool, query } from '../db/pool.js';
+import { pool } from '../db/pool.js';
 
 const PREVIEW_MAX_LEN = 500;
 const MAX_LOG_PAYLOAD_BYTES = 512 * 1024;
@@ -99,91 +99,9 @@ export function extractOutputPreview(payload: Record<string, unknown>): string {
   return '';
 }
 
-export interface UpsertEndUserInput {
-  externalUserId?: string;
-  displayName?: string;
-  email?: string;
-  metadata?: Record<string, unknown>;
-}
-
-export async function upsertEndUser(
-  apiKeyId: string,
-  input: UpsertEndUserInput,
-): Promise<string | null> {
-  const externalId = input.externalUserId?.trim();
-  if (!externalId) {
-    return null;
-  }
-
-  try {
-    const res = await query<{ id: string }>(
-      `INSERT INTO end_users (api_key_id, external_user_id, display_name, email, metadata, first_seen_at, last_seen_at)
-       VALUES ($1, $2, $3, $4, $5::jsonb, now(), now())
-       ON CONFLICT (api_key_id, external_user_id) DO UPDATE SET
-         display_name = COALESCE(NULLIF(EXCLUDED.display_name, ''), end_users.display_name),
-         email = COALESCE(NULLIF(EXCLUDED.email, ''), end_users.email),
-         metadata = CASE
-           WHEN EXCLUDED.metadata = '{}'::jsonb THEN end_users.metadata
-           ELSE end_users.metadata || EXCLUDED.metadata
-         END,
-         last_seen_at = now()
-       RETURNING id`,
-      [
-        apiKeyId,
-        externalId.slice(0, 200),
-        input.displayName ? input.displayName.trim().slice(0, 200) : null,
-        input.email ? input.email.trim().slice(0, 254) : null,
-        JSON.stringify(input.metadata ?? {}),
-      ],
-    );
-    return res.rows[0]?.id ?? null;
-  } catch (err) {
-    console.warn('[gateway:logger] Failed to upsert end user:', err instanceof Error ? err.message : err);
-    return null;
-  }
-}
-
-export async function resolveOrCreateConversation(
-  apiKeyId: string,
-  endUserId: string | null,
-  externalSessionId: string | undefined,
-  initialTitle: string,
-): Promise<{ id: string; externalSessionId: string } | null> {
-  const sessionId = externalSessionId?.trim();
-  if (!sessionId) {
-    return null;
-  }
-
-  const title = truncatePreview(initialTitle, 120);
-
-  try {
-    const res = await query<{ id: string; external_session_id: string }>(
-      `INSERT INTO conversations (api_key_id, end_user_id, external_session_id, title, created_at, updated_at)
-       VALUES ($1, $2, $3, $4, now(), now())
-       ON CONFLICT (api_key_id, external_session_id) WHERE external_session_id IS NOT NULL
-       DO UPDATE SET
-         end_user_id = COALESCE(conversations.end_user_id, EXCLUDED.end_user_id),
-         title = CASE WHEN conversations.title = '' THEN EXCLUDED.title ELSE conversations.title END,
-         updated_at = now()
-       RETURNING id, external_session_id`,
-      [apiKeyId, endUserId, sessionId.slice(0, 200), title],
-    );
-    const row = res.rows[0];
-    if (!row) {
-      return null;
-    }
-    return { id: row.id, externalSessionId: row.external_session_id };
-  } catch (err) {
-    console.warn('[gateway:logger] Failed to resolve conversation:', err instanceof Error ? err.message : err);
-    return null;
-  }
-}
-
 export interface RecordApiRequestInput {
   apiKeyId: string | null;
   apiKeyNameSnapshot: string;
-  conversationId: string | null;
-  endUserId: string | null;
   endpoint: string;
   model: string;
   stream: boolean;
@@ -236,25 +154,23 @@ export async function recordApiRequest(entry: RecordApiRequestInput): Promise<st
     try {
       const inserted = await client.query<{ id: string }>(
         `INSERT INTO api_requests (
-           api_key_id, api_key_name_snapshot, conversation_id, end_user_id,
+           api_key_id, api_key_name_snapshot,
            endpoint, model, stream, status_code, error_message,
            request_payload, response_payload, input_text_preview, output_text_preview,
            input_tokens, output_tokens, latency_ms, client_ip, origin,
            input_cost_per_token, output_cost_per_token,
            input_cost_usd, output_cost_usd, total_cost_usd
          ) VALUES (
-           $1, $2, $3, $4,
-           $5, $6, $7, $8, $9,
-           $10::jsonb, $11::jsonb, $12, $13,
-           $14, $15, $16, $17, $18,
-           $19, $20, $21, $22, $23
+           $1, $2,
+           $3, $4, $5, $6, $7,
+           $8::jsonb, $9::jsonb, $10, $11,
+           $12, $13, $14, $15, $16,
+           $17, $18, $19, $20, $21
          )
          RETURNING id`,
         [
           entry.apiKeyId,
           entry.apiKeyNameSnapshot,
-          entry.conversationId,
-          entry.endUserId,
           entry.endpoint,
           entry.model,
           entry.stream,
@@ -283,21 +199,6 @@ export async function recordApiRequest(entry: RecordApiRequestInput): Promise<st
         ]);
       }
 
-      if (entry.conversationId && entry.statusCode >= 200 && entry.statusCode < 400) {
-        const titleCandidate = truncatePreview(entry.inputTextPreview, 120);
-        await client.query(
-          `UPDATE conversations
-           SET message_count = message_count + 1,
-               total_input_tokens = total_input_tokens + $2,
-               total_output_tokens = total_output_tokens + $3,
-               title = CASE WHEN title = '' THEN $4 ELSE title END,
-               total_cost_usd = total_cost_usd + $5,
-               updated_at = now()
-           WHERE id = $1`,
-          [entry.conversationId, inputTokens, outputTokens, titleCandidate, totalCostUsd],
-        );
-      }
-
       await client.query('COMMIT');
       return inserted.rows[0]?.id ?? null;
     } catch (txErr) {
@@ -310,59 +211,4 @@ export async function recordApiRequest(entry: RecordApiRequestInput): Promise<st
   } finally {
     client.release();
   }
-}
-
-export interface ChatTurnMessage {
-  role: 'user' | 'assistant';
-  content: unknown;
-}
-
-interface HistoryRow {
-  request_payload: Record<string, unknown> | null;
-  response_payload: Record<string, unknown> | null;
-}
-
-export async function loadConversationHistory(
-  conversationId: string,
-  limit = 20,
-): Promise<ChatTurnMessage[]> {
-  const res = await query<HistoryRow>(
-    `SELECT request_payload, response_payload
-     FROM api_requests
-     WHERE conversation_id = $1
-       AND status_code >= 200
-       AND status_code < 300
-     ORDER BY created_at DESC
-     LIMIT $2`,
-    [conversationId, limit],
-  );
-
-  const rows = [...res.rows].reverse();
-  const messages: ChatTurnMessage[] = [];
-
-  for (const row of rows) {
-    const reqMessages = row.request_payload?.messages;
-    if (Array.isArray(reqMessages) && reqMessages.length > 0) {
-      const lastUser = [...reqMessages]
-        .reverse()
-        .find((m) => m && typeof m === 'object' && (m as Record<string, unknown>).role === 'user') as
-        | Record<string, unknown>
-        | undefined;
-      if (lastUser && lastUser.content !== undefined) {
-        messages.push({ role: 'user', content: lastUser.content });
-      }
-    }
-
-    const resContent = row.response_payload?.content;
-    if (Array.isArray(resContent) && resContent.length > 0) {
-      const text = extractTextFromContent(resContent);
-      if (text) {
-        messages.push({ role: 'assistant', content: text });
-      }
-    } else if (typeof resContent === 'string' && resContent.length > 0) {
-      messages.push({ role: 'assistant', content: resContent });
-    }
-  }
-
-  return messages;
 }
