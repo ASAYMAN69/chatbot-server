@@ -6,12 +6,12 @@ import {
   LogOut,
   Menu,
   ScrollText,
+  Settings,
   X,
 } from 'lucide-react';
-import type { AdminUser } from '@chatbot/shared';
 import { cn } from '../utils/format';
 
-export type NavTab = 'overview' | 'keys' | 'logs';
+export type NavTab = 'overview' | 'keys' | 'logs' | 'settings';
 
 const NAV_ITEMS: Array<{
   id: NavTab;
@@ -21,29 +21,18 @@ const NAV_ITEMS: Array<{
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
   { id: 'keys', label: 'API Keys', icon: KeyRound },
   { id: 'logs', label: 'API Logs', icon: ScrollText },
+  { id: 'settings', label: 'Settings', icon: Settings },
 ];
 
 interface AppShellProps {
-  activeTab: NavTab;
-  onSelectTab: (tab: NavTab) => void;
-  admin: AdminUser;
+  page: NavTab;
   onLogout: () => void;
   children: React.ReactNode;
 }
 
-export function AppShell({
-  activeTab,
-  onSelectTab,
-  onLogout,
-  children,
-}: AppShellProps) {
+export function AppShell({ page, onLogout, children }: AppShellProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
-  const current = NAV_ITEMS.find((n) => n.id === activeTab) ?? NAV_ITEMS[0];
-
-  function handleNav(tab: NavTab) {
-    onSelectTab(tab);
-    setMobileOpen(false);
-  }
+  const current = NAV_ITEMS.find((n) => n.id === page) ?? NAV_ITEMS[0];
 
   const sidebarContent = (
     <div className="flex h-full flex-col">
@@ -61,12 +50,13 @@ export function AppShell({
       <nav className="flex-1 space-y-0.5 px-2.5 py-3" aria-label="Primary navigation">
         {NAV_ITEMS.map((item) => {
           const Icon = item.icon;
-          const active = item.id === activeTab;
+          const active = item.id === page;
           return (
-            <button
+            <a
               key={item.id}
-              type="button"
-              onClick={() => handleNav(item.id)}
+              href={`/${item.id}`}
+              onClick={() => setMobileOpen(false)}
+              aria-current={active ? 'page' : undefined}
               className={cn(
                 'flex w-full items-center gap-2.5 rounded-md border px-2.5 py-2 text-left text-xs font-medium transition-colors',
                 active
@@ -78,7 +68,7 @@ export function AppShell({
                 className={cn('h-4 w-4 shrink-0', active ? 'text-emerald-400' : 'text-zinc-500')}
               />
               <span>{item.label}</span>
-            </button>
+            </a>
           );
         })}
       </nav>

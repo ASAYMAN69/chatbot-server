@@ -884,4 +884,34 @@ describe('API Gateway + Admin CRM integration', () => {
     assert.ok(!healthKeys.includes('schemaMatch'));
     assert.ok(!healthKeys.includes('dbError'));
   });
+
+  it('15. MPA pages are distinct HTML documents with server-side auth', async () => {
+    const loginRes = await fetch(`${appUrl}/login`);
+    assert.equal(loginRes.status, 200);
+    const loginHtml = await loginRes.text();
+    assert.ok(loginHtml.includes('data-page="login"'));
+    assert.ok(loginHtml.includes('<div id="root">'));
+
+    const rootRes = await fetch(`${appUrl}/`, { redirect: 'manual' });
+    assert.equal(rootRes.status, 302);
+    assert.equal(rootRes.headers.get('location'), '/overview');
+
+    const unauthenticated = await fetch(`${appUrl}/overview`, { redirect: 'manual' });
+    assert.equal(unauthenticated.status, 302);
+    assert.ok((unauthenticated.headers.get('location') ?? '').startsWith('/login'));
+
+    for (const page of ['overview', 'keys', 'logs', 'settings']) {
+      const res = await fetch(`${appUrl}/${page}`, {
+        headers: { cookie: adminCookie },
+        redirect: 'manual',
+      });
+      assert.equal(res.status, 200);
+      const html = await res.text();
+      assert.ok(
+        html.includes(`data-page="${page}"`),
+        `page ${page} should be its own HTML document`,
+      );
+      assert.ok(html.includes('<div id="root">'));
+    }
+  });
 });
