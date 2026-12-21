@@ -20,7 +20,7 @@ import {
   formatRelativeTime,
   formatShortDate,
 } from '../utils/format';
-import { EndpointPill, HttpStatusPill, KeyStatusBadge } from '../components/StatusBadge';
+import { HttpStatusPill, KeyStatusBadge } from '../components/StatusBadge';
 
 interface OverviewPageProps {
   onOpenLog: (logId: string) => void;
@@ -58,12 +58,7 @@ function SevenDayChart({ data }: { data: DailySeriesPoint[] }) {
   return (
     <div className="console-panel rounded-xl p-5">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-xs font-semibold text-zinc-100">7-Day Traffic</h2>
-          <p className="mt-0.5 text-[11px] text-zinc-500">
-            Daily gateway {metric === 'requests' ? 'request volume & errors' : 'total token throughput'}
-          </p>
-        </div>
+        <h2 className="text-xs font-semibold text-zinc-100">7-Day Traffic</h2>
         <div className="inline-flex rounded-md border border-zinc-800 bg-zinc-950 p-0.5">
           {(['requests', 'tokens'] as const).map((m) => (
             <button
@@ -362,9 +357,6 @@ export function OverviewPage({
           <div className="font-mono-num mt-2 text-2xl font-semibold tracking-tight text-zinc-100">
             {formatCompact(kpis.totalRequests)}
           </div>
-          <div className="font-mono-num mt-1 text-[10px] text-zinc-500">
-            {formatNumber(kpis.totalRequests)} all-time
-          </div>
         </div>
 
         <div className="console-panel rounded-xl p-4">
@@ -375,7 +367,6 @@ export function OverviewPage({
           <div className="font-mono-num mt-2 text-2xl font-semibold tracking-tight text-zinc-100">
             {formatCompact(kpis.requests24h)}
           </div>
-          <div className="mt-1 text-[10px] text-zinc-500">Last 24 hours</div>
         </div>
 
         <div className="console-panel rounded-xl p-4">
@@ -397,7 +388,7 @@ export function OverviewPage({
             {formatNumber(kpis.activeKeys)}
           </div>
           <div className="font-mono-num mt-1 text-[10px] text-zinc-500">
-            of {formatNumber(kpis.totalKeys)} total keys
+            of {formatNumber(kpis.totalKeys)} total
           </div>
         </div>
 
@@ -411,7 +402,6 @@ export function OverviewPage({
           >
             {formatPercent(kpis.errorRate)}
           </div>
-          <div className="mt-1 text-[10px] text-zinc-500">4xx & 5xx responses</div>
         </div>
 
         <div className="console-panel rounded-xl p-4">
@@ -422,7 +412,6 @@ export function OverviewPage({
           <div className="font-mono-num mt-2 text-2xl font-semibold tracking-tight text-zinc-100">
             {formatLatency(kpis.avgLatencyMs)}
           </div>
-          <div className="mt-1 text-[10px] text-zinc-500">Mean end-to-end</div>
         </div>
       </div>
 
@@ -521,7 +510,6 @@ export function OverviewPage({
                 <thead className="border-b border-zinc-800/70 bg-zinc-950/40 text-[10px] uppercase tracking-wider text-zinc-500">
                   <tr>
                     <th className="px-4 py-2 font-medium">Status</th>
-                    <th className="px-3 py-2 font-medium">Endpoint</th>
                     <th className="px-3 py-2 font-medium">Key / Model</th>
                     <th className="px-3 py-2 text-right font-medium">Tokens</th>
                     <th className="px-3 py-2 text-right font-medium">Latency</th>
@@ -537,9 +525,6 @@ export function OverviewPage({
                     >
                       <td className="px-4 py-2.5">
                         <HttpStatusPill code={req.statusCode} />
-                      </td>
-                      <td className="px-3 py-2.5">
-                        <EndpointPill endpoint={req.endpoint} />
                       </td>
                       <td className="px-3 py-2.5">
                         <div className="max-w-[180px] truncate text-zinc-200">

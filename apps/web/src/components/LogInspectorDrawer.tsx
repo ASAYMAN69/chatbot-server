@@ -16,7 +16,7 @@ import {
   formatLatency,
   formatNumber,
 } from '../utils/format';
-import { EndpointPill, HttpStatusPill } from './StatusBadge';
+import { HttpStatusPill } from './StatusBadge';
 import { JsonBlock } from './JsonBlock';
 import { useToast } from './Toast';
 
@@ -239,12 +239,6 @@ export function LogInspectorDrawer({
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-sm font-semibold text-zinc-100">Request Inspector</h2>
               {log && <HttpStatusPill code={log.statusCode} />}
-              {log && <EndpointPill endpoint={log.endpoint} />}
-              {log?.stream && (
-                <span className="font-mono rounded border border-zinc-700 bg-zinc-900 px-1.5 py-0.5 text-[10px] uppercase tracking-wider text-zinc-300">
-                  SSE
-                </span>
-              )}
             </div>
             {log && (
               <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-zinc-400">
@@ -327,26 +321,10 @@ export function LogInspectorDrawer({
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-[11px] text-zinc-500">Client IP</dt>
-                  <dd className="font-mono-num mt-0.5 truncate text-zinc-300">
-                    {log.clientIp || '—'}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-[11px] text-zinc-500">Origin</dt>
-                  <dd className="font-mono mt-0.5 truncate text-zinc-300" title={log.origin || ''}>
-                    {log.origin || '—'}
-                  </dd>
-                </div>
-                <div>
                   <dt className="text-[11px] text-zinc-500">End User</dt>
                   <dd className="font-mono mt-0.5 truncate text-zinc-300">
                     {log.endUserExternalId || '—'}
                   </dd>
-                </div>
-                <div>
-                  <dt className="text-[11px] text-zinc-500">Stream</dt>
-                  <dd className="mt-0.5 text-zinc-300">{log.stream ? 'Yes (SSE)' : 'No'}</dd>
                 </div>
                 <div>
                   <dt className="text-[11px] text-zinc-500">Conversation</dt>
@@ -430,7 +408,7 @@ export function LogInspectorDrawer({
                     </div>
                     {inputMessages.length === 0 ? (
                       <div className="rounded-lg border border-zinc-800 bg-zinc-900/40 p-3 text-xs text-zinc-500">
-                        No text input captured for this endpoint.
+                        No input
                       </div>
                     ) : (
                       <div className="space-y-2">
@@ -480,9 +458,7 @@ export function LogInspectorDrawer({
                       </div>
                     ) : (
                       <div className="rounded-lg border border-zinc-800 bg-zinc-900/40 p-3 text-xs text-zinc-500">
-                        {log.errorMessage
-                          ? 'No output generated due to error.'
-                          : 'No text output captured. Inspect Response Payload JSON for details.'}
+                        No output
                       </div>
                     )}
                   </section>

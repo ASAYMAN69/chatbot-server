@@ -234,11 +234,7 @@ export function ConversationsPage({
           ) : !listData || listData.items.length === 0 ? (
             <div className="flex flex-col items-center justify-center px-4 py-12 text-center">
               <MessageSquare className="mb-2 h-6 w-6 text-zinc-700" />
-              <p className="text-xs font-medium text-zinc-400">No conversations found</p>
-              <p className="mt-1 text-[11px] text-zinc-600">
-                Pass <code className="font-mono">x-session-id</code> or use{' '}
-                <code className="font-mono">/v1/chat</code> to group turns.
-              </p>
+              <p className="text-xs font-medium text-zinc-400">No conversations yet</p>
             </div>
           ) : (
             <ul className="divide-y divide-zinc-800/60">
@@ -326,9 +322,6 @@ export function ConversationsPage({
           <div className="flex flex-1 flex-col items-center justify-center p-8 text-center">
             <MessageSquare className="mb-2.5 h-8 w-8 text-zinc-800" />
             <p className="text-sm font-medium text-zinc-400">Select a conversation</p>
-            <p className="mt-1 text-xs text-zinc-600">
-              Choose a thread from the left list to read its full transcript and inspect payloads.
-            </p>
           </div>
         ) : detailLoading ? (
           <div className="space-y-4 p-6">
@@ -421,11 +414,6 @@ export function ConversationsPage({
                             </span>
                             <HttpStatusPill code={req.statusCode} />
                             <span className="font-mono text-zinc-500">{req.model}</span>
-                            {req.stream && (
-                              <span className="font-mono rounded border border-zinc-800 bg-zinc-900 px-1 py-0.5 text-[9px] uppercase text-zinc-400">
-                                sse
-                              </span>
-                            )}
                             <span
                               className="font-mono-num text-zinc-500"
                               title={formatDateTime(req.createdAt)}
@@ -444,7 +432,7 @@ export function ConversationsPage({
                               className="inline-flex items-center gap-1 rounded border border-zinc-800 bg-zinc-900 px-2 py-0.5 text-[10px] font-medium text-zinc-300 transition-colors hover:border-zinc-700 hover:bg-zinc-800 hover:text-zinc-100"
                             >
                               <Code2 className="h-3 w-3" />
-                              Inspect raw JSON
+                              JSON
                             </button>
                           </div>
                         </div>

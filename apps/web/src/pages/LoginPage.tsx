@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Activity, AlertCircle, Eye, EyeOff, Loader2, Lock } from 'lucide-react';
+import { Activity, AlertCircle, Eye, EyeOff, Loader2 } from 'lucide-react';
 import type { AdminUser } from '@chatbot/shared';
 import { api, ApiError } from '../api/client';
 
@@ -43,7 +43,6 @@ export function LoginPage({ onLogin }: LoginPageProps) {
             <Activity className="h-5 w-5 text-emerald-400" />
           </div>
           <h1 className="text-base font-semibold tracking-tight text-zinc-100">Gateway CRM</h1>
-          <p className="mt-1 text-xs text-zinc-500">Sign in to the API gateway admin console</p>
         </div>
 
         <form
@@ -128,14 +127,6 @@ export function LoginPage({ onLogin }: LoginPageProps) {
                 'Sign in'
               )}
             </button>
-          </div>
-
-          <div className="mt-5 flex items-start gap-2 border-t border-zinc-800/80 pt-3.5 text-[11px] leading-relaxed text-zinc-500">
-            <Lock className="mt-0.5 h-3 w-3 shrink-0 text-zinc-600" />
-            <span>
-              Admin credentials are managed via <code className="font-mono text-zinc-400">.env</code>{' '}
-              on the gateway server. Sessions use HTTP-only cookies.
-            </span>
           </div>
         </form>
       </div>

@@ -287,9 +287,6 @@ export function ApiKeysPage({ onNavigateLogs }: ApiKeysPageProps) {
               <Code2 className="h-5 w-5" />
             </div>
             <h3 className="text-sm font-medium text-zinc-200">No API keys yet</h3>
-            <p className="mt-1 max-w-sm text-xs text-zinc-500">
-              Create your first tenant API key to enforce rate limits, track conversations, and start serving requests.
-            </p>
             <button
               type="button"
               onClick={() => setCreateOpen(true)}
@@ -342,18 +339,11 @@ export function ApiKeysPage({ onNavigateLogs }: ApiKeysPageProps) {
                             {key.customerName}
                           </div>
                         )}
-                        {(key.defaultModel || key.enforceSystemPrompt) && (
+                        {key.defaultModel && (
                           <div className="mt-1 flex flex-wrap gap-1">
-                            {key.defaultModel && (
-                              <span className="font-mono rounded border border-zinc-800 bg-zinc-950 px-1.5 py-0.5 text-[10px] text-zinc-400">
-                                {key.defaultModel}
-                              </span>
-                            )}
-                            {key.enforceSystemPrompt && (
-                              <span className="rounded border border-sky-500/20 bg-sky-500/10 px-1.5 py-0.5 text-[10px] text-sky-300">
-                                enforced prompt
-                              </span>
-                            )}
+                            <span className="font-mono rounded border border-zinc-800 bg-zinc-950 px-1.5 py-0.5 text-[10px] text-zinc-400">
+                              {key.defaultModel}
+                            </span>
                           </div>
                         )}
                       </td>
