@@ -19,6 +19,10 @@ import { config } from '../src/config.js';
 import { runMigrations } from '../src/db/migrate.js';
 import { closePool, query } from '../src/db/pool.js';
 import { invalidatePricingCache } from '../src/gateway/pricing.js';
+import {
+  checkDatabaseHealth,
+  checkUpstreamGatewayHealth,
+} from '../src/startup/preflight.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -86,6 +90,16 @@ describe('API Gateway + Admin CRM integration', () => {
       });
 
       if (req.method === 'GET' && req.url === '/v1/models') {
+        if (req.headers['x-api-key'] !== MOCK_UPSTREAM_KEY) {
+          res.writeHead(401, { 'content-type': 'application/json' });
+          res.end(
+            JSON.stringify({
+              type: 'error',
+              error: { type: 'authentication_error', message: 'Invalid upstream key' },
+            }),
+          );
+          return;
+        }
         res.writeHead(200, { 'content-type': 'application/json' });
         res.end(
           JSON.stringify({
@@ -919,5 +933,70 @@ describe('API Gateway + Admin CRM integration', () => {
       [[keyA.key.id, keyB.key.id]],
     );
     assert.equal(Number(countCheck.rows[0]?.count), 2);
+  });
+
+  it('14. startup preflight validates DB version/schema and upstream gateway auth', async () => {
+    const dbOk = await checkDatabaseHealth();
+    assert.equal(dbOk.ok, true);
+    assert.equal(dbOk.schemaMatch, true);
+    assert.equal(dbOk.schemaVersion, REQUIRED_SCHEMA_VERSION);
+    assert.equal(dbOk.appVersion, APP_VERSION);
+
+    await assert.rejects(
+      () => checkDatabaseHealth({ expectedSchemaVersion: REQUIRED_SCHEMA_VERSION + 1 }),
+      /schema version mismatch/i,
+    );
+    await assert.rejects(
+      () => checkDatabaseHealth({ expectedAppVersion: '9.9.9' }),
+      /app version mismatch/i,
+    );
+
+    const gwOk = await checkUpstreamGatewayHealth({
+      upstreamBaseUrl: mockUrl,
+      upstreamApiKey: MOCK_UPSTREAM_KEY,
+      upstreamAnthropicVersion: '2023-06-01',
+    });
+    assert.equal(gwOk.ok, true);
+    assert.equal(gwOk.status, 200);
+    assert.equal(gwOk.modelCount, 2);
+
+    await assert.rejects(
+      () =>
+        checkUpstreamGatewayHealth({
+          upstreamBaseUrl: mockUrl,
+          upstreamApiKey: 'wrong-upstream-key',
+          upstreamAnthropicVersion: '2023-06-01',
+        }),
+      /authentication failed/i,
+    );
+
+    await assert.rejects(
+      () =>
+        checkUpstreamGatewayHealth({
+          upstreamBaseUrl: 'http://127.0.0.1:1',
+          upstreamApiKey: MOCK_UPSTREAM_KEY,
+          upstreamAnthropicVersion: '2023-06-01',
+          timeoutMs: 2000,
+        }),
+      /unreachable/i,
+    );
+
+    const healthRes = await fetch(`${appUrl}/healthz?fresh=1`);
+    assert.equal(healthRes.status, 200);
+    const health = (await healthRes.json()) as {
+      ok: boolean;
+      db: string;
+      schemaMatch: boolean;
+      appVersion: string;
+      schemaVersion: number;
+      gateway: { ok: boolean; modelCount: number | null };
+    };
+    assert.equal(health.ok, true);
+    assert.equal(health.db, 'connected');
+    assert.equal(health.schemaMatch, true);
+    assert.equal(health.appVersion, APP_VERSION);
+    assert.equal(health.schemaVersion, REQUIRED_SCHEMA_VERSION);
+    assert.equal(health.gateway.ok, true);
+    assert.equal(health.gateway.modelCount, 2);
   });
 });

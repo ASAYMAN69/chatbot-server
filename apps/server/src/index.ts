@@ -4,6 +4,7 @@ import { verifyStaticEncryptionKey } from './auth/encryption-guard.js';
 import { config } from './config.js';
 import { runMigrations } from './db/migrate.js';
 import { closePool } from './db/pool.js';
+import { formatErrorMessage, runStartupPreflight } from './startup/preflight.js';
 
 async function main(): Promise<void> {
   const applied = await runMigrations();
@@ -12,8 +13,8 @@ async function main(): Promise<void> {
   }
 
   await verifyStaticEncryptionKey(config);
-
   await ensureAdminUser(config);
+  await runStartupPreflight(config);
 
   const app = await buildApp();
 
@@ -44,7 +45,7 @@ async function main(): Promise<void> {
 }
 
 main().catch(async (err: unknown) => {
-  console.error('[startup] Fatal error:', err instanceof Error ? err.message : err);
+  console.error('[startup] Fatal error:', formatErrorMessage(err));
   await closePool().catch(() => undefined);
   process.exit(1);
 });
