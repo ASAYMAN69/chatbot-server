@@ -311,7 +311,7 @@ export const keyPortalRoutes: FastifyPluginAsync = async (app) => {
          WHERE api_key_id = $1
            AND (created_at AT TIME ZONE 'UTC') >= date_trunc('day', now() AT TIME ZONE 'UTC') - (($2::int - 1) * interval '1 day')
          GROUP BY COALESCE(NULLIF(model, ''), 'unknown')
-         ORDER BY total_cost_usd DESC, requests DESC`,
+         ORDER BY cost_usd DESC, requests DESC`,
         [apiKey.id, days],
       ),
     ]);
