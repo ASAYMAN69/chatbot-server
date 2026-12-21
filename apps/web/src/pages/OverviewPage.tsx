@@ -5,7 +5,6 @@ import {
   Clock,
   DollarSign,
   KeyRound,
-  MessageSquare,
   RefreshCw,
   Users,
   Zap,
@@ -28,7 +27,6 @@ interface OverviewPageProps {
   onOpenLog: (logId: string) => void;
   onNavigateLogs: (apiKeyId?: string) => void;
   onNavigateKeys: () => void;
-  onNavigateConversations: () => void;
   onNavigateUsers: () => void;
 }
 
@@ -267,7 +265,6 @@ export function OverviewPage({
   onOpenLog,
   onNavigateLogs,
   onNavigateKeys,
-  onNavigateConversations,
   onNavigateUsers,
 }: OverviewPageProps) {
   const [stats, setStats] = useState<OverviewStats | null>(null);
@@ -340,17 +337,6 @@ export function OverviewPage({
     <div className="mx-auto max-w-[1440px] space-y-5 p-4 sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-4 text-[11px] text-zinc-400">
-          <button
-            type="button"
-            onClick={onNavigateConversations}
-            className="inline-flex items-center gap-1.5 transition-colors hover:text-zinc-200"
-          >
-            <MessageSquare className="h-3.5 w-3.5 text-zinc-500" />
-            <span className="font-mono-num text-zinc-200">
-              {formatNumber(kpis.totalConversations)}
-            </span>
-            <span>conversations</span>
-          </button>
           <button
             type="button"
             onClick={onNavigateUsers}

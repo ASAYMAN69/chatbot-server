@@ -9,7 +9,6 @@ import { LoginPage } from './pages/LoginPage';
 import { OverviewPage } from './pages/OverviewPage';
 import { ApiKeysPage } from './pages/ApiKeysPage';
 import { RequestsLogPage } from './pages/RequestsLogPage';
-import { ConversationsPage } from './pages/ConversationsPage';
 import { EndUsersPage } from './pages/EndUsersPage';
 import { SettingsPage } from './pages/SettingsPage';
 
@@ -25,12 +24,6 @@ function ConsoleApp() {
 
   const [activeTab, setActiveTab] = useState<NavTab>('overview');
   const [logsApiKeyFilter, setLogsApiKeyFilter] = useState('');
-  const [convFilter, setConvFilter] = useState<{
-    conversationId?: string | null;
-    endUserId?: string;
-    endUserLabel?: string;
-    apiKeyId?: string;
-  }>({});
   const [inspector, setInspector] = useState<InspectorState>({ logId: null });
 
   useEffect(() => {
@@ -77,31 +70,8 @@ function ConsoleApp() {
     setActiveTab('logs');
   }, []);
 
-  const navigateConversation = useCallback((conversationId: string) => {
-    setInspector({ logId: null });
-    setConvFilter({ conversationId });
-    setActiveTab('conversations');
-  }, []);
-
-  const navigateUserConversations = useCallback(
-    (user: { id: string; label: string; apiKeyId: string }) => {
-      setConvFilter({
-        conversationId: null,
-        endUserId: user.id,
-        endUserLabel: user.label,
-        apiKeyId: user.apiKeyId,
-      });
-      setActiveTab('conversations');
-    },
-    []
-  );
-
   const openLogById = useCallback((logId: string) => {
     setInspector({ logId, initialLog: null });
-  }, []);
-
-  const openLogDetail = useCallback((log: ApiRequestDetail) => {
-    setInspector({ logId: log.id, initialLog: log });
   }, []);
 
   if (authChecking) {
@@ -128,9 +98,6 @@ function ConsoleApp() {
           if (tab === 'logs' && activeTab !== 'logs') {
             setLogsApiKeyFilter('');
           }
-          if (tab === 'conversations' && activeTab !== 'conversations') {
-            setConvFilter({});
-          }
         }}
         admin={admin}
         onLogout={() => void handleLogout()}
@@ -140,10 +107,6 @@ function ConsoleApp() {
             onOpenLog={openLogById}
             onNavigateLogs={navigateLogs}
             onNavigateKeys={() => setActiveTab('keys')}
-            onNavigateConversations={() => {
-              setConvFilter({});
-              setActiveTab('conversations');
-            }}
             onNavigateUsers={() => setActiveTab('users')}
           />
         )}
@@ -154,18 +117,8 @@ function ConsoleApp() {
           <RequestsLogPage initialApiKeyId={logsApiKeyFilter} onOpenLog={openLogById} />
         )}
 
-        {activeTab === 'conversations' && (
-          <ConversationsPage
-            initialConversationId={convFilter.conversationId}
-            initialEndUserId={convFilter.endUserId}
-            initialEndUserLabel={convFilter.endUserLabel}
-            initialApiKeyId={convFilter.apiKeyId}
-            onInspectLog={openLogDetail}
-          />
-        )}
-
         {activeTab === 'users' && (
-          <EndUsersPage onViewConversations={navigateUserConversations} />
+          <EndUsersPage />
         )}
 
         {activeTab === 'settings' && <SettingsPage />}
@@ -175,7 +128,6 @@ function ConsoleApp() {
         logId={inspector.logId}
         initialLog={inspector.initialLog}
         onClose={() => setInspector({ logId: null })}
-        onOpenConversation={navigateConversation}
       />
     </>
   );

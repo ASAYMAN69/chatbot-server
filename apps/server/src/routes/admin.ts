@@ -1,6 +1,5 @@
 import {
   APP_VERSION,
-  ConversationsQuerySchema,
   CreateApiKeySchema,
   LoginSchema,
   LogsQuerySchema,
@@ -14,8 +13,6 @@ import {
   type ApiKeySummary,
   type ApiRequestDetail,
   type ApiRequestSummary,
-  type ConversationDetail,
-  type ConversationSummary,
   type DailySeriesPoint,
   type EndUserDetail,
   type EndUserSummary,
@@ -166,7 +163,6 @@ interface RequestRow {
   id: string;
   api_key_id: string | null;
   api_key_name: string;
-  conversation_id: string | null;
   end_user_id: string | null;
   end_user_external_id: string | null;
   endpoint: string;
@@ -197,7 +193,6 @@ function mapRequestSummary(row: RequestRow): ApiRequestSummary {
     id: row.id,
     apiKeyId: row.api_key_id,
     apiKeyName: row.api_key_name,
-    conversationId: row.conversation_id,
     endUserId: row.end_user_id,
     endUserExternalId: row.end_user_external_id,
     endpoint: row.endpoint,
@@ -232,42 +227,6 @@ function mapRequestDetail(row: RequestRow): ApiRequestDetail {
   };
 }
 
-interface ConversationRow {
-  id: string;
-  api_key_id: string;
-  api_key_name: string;
-  end_user_id: string | null;
-  end_user_external_id: string | null;
-  end_user_name: string | null;
-  external_session_id: string | null;
-  title: string;
-  message_count: number;
-  total_input_tokens: string | number;
-  total_output_tokens: string | number;
-  total_cost_usd: string | number;
-  created_at: Date | string;
-  updated_at: Date | string;
-}
-
-function mapConversationSummary(row: ConversationRow): ConversationSummary {
-  return {
-    id: row.id,
-    apiKeyId: row.api_key_id,
-    apiKeyName: row.api_key_name,
-    endUserId: row.end_user_id,
-    endUserExternalId: row.end_user_external_id,
-    endUserName: row.end_user_name,
-    externalSessionId: row.external_session_id,
-    title: row.title,
-    messageCount: Number(row.message_count ?? 0),
-    totalInputTokens: Number(row.total_input_tokens ?? 0),
-    totalOutputTokens: Number(row.total_output_tokens ?? 0),
-    totalCostUsd: roundUsd(row.total_cost_usd),
-    createdAt: toIsoString(row.created_at) ?? new Date(0).toISOString(),
-    updatedAt: toIsoString(row.updated_at) ?? new Date(0).toISOString(),
-  };
-}
-
 interface EndUserRow {
   id: string;
   api_key_id: string;
@@ -276,7 +235,6 @@ interface EndUserRow {
   display_name: string | null;
   email: string | null;
   metadata: Record<string, unknown> | null;
-  conversation_count: string | number;
   request_count: string | number;
   total_tokens: string | number;
   total_cost_usd: string | number;
@@ -293,7 +251,6 @@ function mapEndUserSummary(row: EndUserRow): EndUserSummary {
     displayName: row.display_name,
     email: row.email,
     metadata: row.metadata && typeof row.metadata === 'object' ? row.metadata : {},
-    conversationCount: Number(row.conversation_count ?? 0),
     requestCount: Number(row.request_count ?? 0),
     totalTokens: Number(row.total_tokens ?? 0),
     totalCostUsd: roundUsd(row.total_cost_usd),
@@ -348,7 +305,7 @@ export const adminRoutes: FastifyPluginAsync = async (app) => {
     });
 
     protectedApp.get('/api/admin/overview', async (_req, reply) => {
-      const [kpiRes, keyCountRes, convCountRes, userCountRes, seriesRes, topKeysRes, recentRes] =
+      const [kpiRes, keyCountRes, userCountRes, seriesRes, topKeysRes, recentRes] =
         await Promise.all([
           query<{
             total_requests: string | number;
@@ -379,7 +336,6 @@ export const adminRoutes: FastifyPluginAsync = async (app) => {
               COUNT(*) FILTER (WHERE status = 'live')::int AS active_keys
             FROM api_keys
           `),
-          query<{ count: string | number }>('SELECT COUNT(*)::int AS count FROM conversations'),
           query<{ count: string | number }>('SELECT COUNT(*)::int AS count FROM end_users'),
           query<{
             day: string;
@@ -437,7 +393,7 @@ export const adminRoutes: FastifyPluginAsync = async (app) => {
             SELECT
               r.id, r.api_key_id,
               COALESCE(k.name, r.api_key_name_snapshot, 'Deleted Key') AS api_key_name,
-              r.conversation_id, r.end_user_id,
+              r.end_user_id,
               eu.external_user_id AS end_user_external_id,
               r.endpoint, r.model, r.stream, r.status_code, r.error_message,
               r.input_text_preview, r.output_text_preview,
@@ -490,7 +446,6 @@ export const adminRoutes: FastifyPluginAsync = async (app) => {
           totalKeys: Number(keyCounts?.total_keys ?? 0),
           errorRate: totalRequests > 0 ? Math.round((errorCount / totalRequests) * 10000) / 10000 : 0,
           avgLatencyMs: Math.round(Number(kpi?.avg_latency_ms ?? 0)),
-          totalConversations: Number(convCountRes.rows[0]?.count ?? 0),
           totalEndUsers: Number(userCountRes.rows[0]?.count ?? 0),
         },
         dailySeries,
@@ -809,7 +764,7 @@ export const adminRoutes: FastifyPluginAsync = async (app) => {
         `SELECT
            r.id, r.api_key_id,
            COALESCE(k.name, r.api_key_name_snapshot, 'Deleted Key') AS api_key_name,
-           r.conversation_id, r.end_user_id,
+           r.end_user_id,
            eu.external_user_id AS end_user_external_id,
            r.endpoint, r.model, r.stream, r.status_code, r.error_message,
            r.input_text_preview, r.output_text_preview,
@@ -845,7 +800,7 @@ export const adminRoutes: FastifyPluginAsync = async (app) => {
         `SELECT
            r.id, r.api_key_id,
            COALESCE(k.name, r.api_key_name_snapshot, 'Deleted Key') AS api_key_name,
-           r.conversation_id, r.end_user_id,
+           r.end_user_id,
            eu.external_user_id AS end_user_external_id,
            r.endpoint, r.model, r.stream, r.status_code, r.error_message,
            r.request_payload, r.response_payload,
@@ -867,130 +822,6 @@ export const adminRoutes: FastifyPluginAsync = async (app) => {
       }
 
       return reply.code(200).send({ log: mapRequestDetail(row) });
-    });
-
-    // Conversations
-    protectedApp.get('/api/admin/conversations', async (req, reply) => {
-      const parsed = ConversationsQuerySchema.safeParse(req.query);
-      if (!parsed.success) {
-        return reply.code(400).send({ error: 'Invalid query parameters' });
-      }
-
-      const q = parsed.data;
-      const conditions: string[] = [];
-      const params: unknown[] = [];
-
-      const addParam = (val: unknown) => {
-        params.push(val);
-        return `$${params.length}`;
-      };
-
-      if (q.apiKeyId) {
-        conditions.push(`c.api_key_id = ${addParam(q.apiKeyId)}`);
-      }
-      if (q.endUserId) {
-        conditions.push(`c.end_user_id = ${addParam(q.endUserId)}`);
-      }
-      if (q.search) {
-        const pattern = addParam(`%${q.search}%`);
-        conditions.push(
-          `(c.title ILIKE ${pattern} OR COALESCE(c.external_session_id, '') ILIKE ${pattern} OR COALESCE(eu.external_user_id, '') ILIKE ${pattern} OR COALESCE(eu.display_name, '') ILIKE ${pattern})`,
-        );
-      }
-
-      const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
-      const offset = (q.page - 1) * q.pageSize;
-
-      const countRes = await query<{ total: string | number }>(
-        `SELECT COUNT(*)::int AS total
-         FROM conversations c
-         LEFT JOIN end_users eu ON eu.id = c.end_user_id
-         ${whereClause}`,
-        params,
-      );
-      const total = Number(countRes.rows[0]?.total ?? 0);
-
-      const listParams = [...params, q.pageSize, offset];
-      const rowsRes = await query<ConversationRow>(
-        `SELECT
-           c.id, c.api_key_id, k.name AS api_key_name,
-           c.end_user_id, eu.external_user_id AS end_user_external_id,
-           eu.display_name AS end_user_name,
-           c.external_session_id, c.title, c.message_count,
-           c.total_input_tokens, c.total_output_tokens, c.total_cost_usd,
-           c.created_at, c.updated_at
-         FROM conversations c
-         INNER JOIN api_keys k ON k.id = c.api_key_id
-         LEFT JOIN end_users eu ON eu.id = c.end_user_id
-         ${whereClause}
-         ORDER BY c.updated_at DESC
-         LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
-        listParams,
-      );
-
-      const response: PaginatedResponse<ConversationSummary> = {
-        items: rowsRes.rows.map(mapConversationSummary),
-        total,
-        page: q.page,
-        pageSize: q.pageSize,
-      };
-      return reply.code(200).send(response);
-    });
-
-    protectedApp.get('/api/admin/conversations/:id', async (req, reply) => {
-      const { id } = req.params as { id: string };
-      if (!isValidUuid(id)) {
-        return reply.code(400).send({ error: 'Invalid conversation ID' });
-      }
-
-      const [convRes, reqRes] = await Promise.all([
-        query<ConversationRow>(
-          `SELECT
-             c.id, c.api_key_id, k.name AS api_key_name,
-             c.end_user_id, eu.external_user_id AS end_user_external_id,
-             eu.display_name AS end_user_name,
-             c.external_session_id, c.title, c.message_count,
-             c.total_input_tokens, c.total_output_tokens, c.total_cost_usd,
-             c.created_at, c.updated_at
-           FROM conversations c
-           INNER JOIN api_keys k ON k.id = c.api_key_id
-           LEFT JOIN end_users eu ON eu.id = c.end_user_id
-           WHERE c.id = $1
-           LIMIT 1`,
-          [id],
-        ),
-        query<RequestRow>(
-          `SELECT
-             r.id, r.api_key_id,
-             COALESCE(k.name, r.api_key_name_snapshot, 'Deleted Key') AS api_key_name,
-             r.conversation_id, r.end_user_id,
-             eu.external_user_id AS end_user_external_id,
-             r.endpoint, r.model, r.stream, r.status_code, r.error_message,
-             r.request_payload, r.response_payload,
-             r.input_text_preview, r.output_text_preview,
-             r.input_tokens, r.output_tokens, r.total_tokens,
-             r.input_cost_per_token, r.output_cost_per_token,
-             r.input_cost_usd, r.output_cost_usd, r.total_cost_usd,
-             r.latency_ms, r.client_ip, r.origin, r.created_at
-           FROM api_requests r
-           LEFT JOIN api_keys k ON k.id = r.api_key_id
-           LEFT JOIN end_users eu ON eu.id = r.end_user_id
-           WHERE r.conversation_id = $1
-           ORDER BY r.created_at ASC`,
-          [id],
-        ),
-      ]);
-
-      const convRow = convRes.rows[0];
-      if (!convRow) {
-        return reply.code(404).send({ error: 'Conversation not found' });
-      }
-
-      const detail: ConversationDetail = {
-        conversation: mapConversationSummary(convRow),
-        requests: reqRes.rows.map(mapRequestDetail),
-      };
-      return reply.code(200).send(detail);
     });
 
     // End Users
@@ -1033,19 +864,12 @@ export const adminRoutes: FastifyPluginAsync = async (app) => {
         `SELECT
            eu.id, eu.api_key_id, k.name AS api_key_name,
            eu.external_user_id, eu.display_name, eu.email, eu.metadata,
-           COALESCE(cs.conversation_count, 0)::int AS conversation_count,
            COALESCE(rs.request_count, 0)::int AS request_count,
            COALESCE(rs.total_tokens, 0)::bigint AS total_tokens,
            COALESCE(rs.total_cost_usd, 0)::float8 AS total_cost_usd,
            eu.first_seen_at, eu.last_seen_at
          FROM end_users eu
          INNER JOIN api_keys k ON k.id = eu.api_key_id
-         LEFT JOIN (
-           SELECT end_user_id, COUNT(*)::int AS conversation_count
-           FROM conversations
-           WHERE end_user_id IS NOT NULL
-           GROUP BY end_user_id
-         ) cs ON cs.end_user_id = eu.id
          LEFT JOIN (
            SELECT
              end_user_id,
@@ -1077,24 +901,16 @@ export const adminRoutes: FastifyPluginAsync = async (app) => {
         return reply.code(400).send({ error: 'Invalid user ID' });
       }
 
-      const [userRes, convRes] = await Promise.all([
-        query<EndUserRow>(
+      const userRes = await query<EndUserRow>(
           `SELECT
              eu.id, eu.api_key_id, k.name AS api_key_name,
              eu.external_user_id, eu.display_name, eu.email, eu.metadata,
-             COALESCE(cs.conversation_count, 0)::int AS conversation_count,
              COALESCE(rs.request_count, 0)::int AS request_count,
              COALESCE(rs.total_tokens, 0)::bigint AS total_tokens,
              COALESCE(rs.total_cost_usd, 0)::float8 AS total_cost_usd,
              eu.first_seen_at, eu.last_seen_at
            FROM end_users eu
            INNER JOIN api_keys k ON k.id = eu.api_key_id
-           LEFT JOIN (
-             SELECT end_user_id, COUNT(*)::int AS conversation_count
-             FROM conversations
-             WHERE end_user_id IS NOT NULL
-             GROUP BY end_user_id
-           ) cs ON cs.end_user_id = eu.id
            LEFT JOIN (
              SELECT
                end_user_id,
@@ -1108,23 +924,7 @@ export const adminRoutes: FastifyPluginAsync = async (app) => {
            WHERE eu.id = $1
            LIMIT 1`,
           [id],
-        ),
-        query<ConversationRow>(
-          `SELECT
-             c.id, c.api_key_id, k.name AS api_key_name,
-             c.end_user_id, eu.external_user_id AS end_user_external_id,
-             eu.display_name AS end_user_name,
-             c.external_session_id, c.title, c.message_count,
-             c.total_input_tokens, c.total_output_tokens, c.total_cost_usd,
-             c.created_at, c.updated_at
-           FROM conversations c
-           INNER JOIN api_keys k ON k.id = c.api_key_id
-           LEFT JOIN end_users eu ON eu.id = c.end_user_id
-           WHERE c.end_user_id = $1
-           ORDER BY c.updated_at DESC`,
-          [id],
-        ),
-      ]);
+        );
 
       const userRow = userRes.rows[0];
       if (!userRow) {
@@ -1133,7 +933,6 @@ export const adminRoutes: FastifyPluginAsync = async (app) => {
 
       const detail: EndUserDetail = {
         user: mapEndUserSummary(userRow),
-        conversations: convRes.rows.map(mapConversationSummary),
       };
       return reply.code(200).send(detail);
     });

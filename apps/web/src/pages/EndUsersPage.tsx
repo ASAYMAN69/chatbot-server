@@ -3,7 +3,6 @@ import {
   AlertTriangle,
   ChevronLeft,
   ChevronRight,
-  MessageSquare,
   RefreshCw,
   Search,
   Users,
@@ -26,11 +25,7 @@ import {
 } from '../utils/format';
 import { JsonBlock } from '../components/JsonBlock';
 
-interface EndUsersPageProps {
-  onViewConversations: (user: { id: string; label: string; apiKeyId: string }) => void;
-}
-
-export function EndUsersPage({ onViewConversations }: EndUsersPageProps) {
+export function EndUsersPage() {
   const [keys, setKeys] = useState<ApiKeySummary[]>([]);
   const [apiKeyId, setApiKeyId] = useState('');
   const [searchInput, setSearchInput] = useState('');
@@ -192,12 +187,10 @@ export function EndUsersPage({ onViewConversations }: EndUsersPageProps) {
                   <th className="px-4 py-2.5 font-medium">User ID</th>
                   <th className="px-3 py-2.5 font-medium">Name / Email</th>
                   <th className="px-3 py-2.5 font-medium">API Key</th>
-                  <th className="px-3 py-2.5 text-right font-medium">Threads</th>
                   <th className="px-3 py-2.5 text-right font-medium">Requests</th>
                   <th className="px-3 py-2.5 text-right font-medium">Tokens</th>
                   <th className="px-3 py-2.5 text-right font-medium">Spend</th>
                   <th className="px-3 py-2.5 text-right font-medium">First / Last Seen</th>
-                  <th className="px-4 py-2.5 text-right font-medium">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-zinc-800/60">
@@ -225,9 +218,6 @@ export function EndUsersPage({ onViewConversations }: EndUsersPageProps) {
                         {user.apiKeyName}
                       </span>
                     </td>
-                    <td className="font-mono-num px-3 py-3 text-right align-top text-zinc-200">
-                      {formatNumber(user.conversationCount)}
-                    </td>
                     <td className="font-mono-num px-3 py-3 text-right align-top text-zinc-300">
                       {formatNumber(user.requestCount)}
                     </td>
@@ -250,23 +240,6 @@ export function EndUsersPage({ onViewConversations }: EndUsersPageProps) {
                       >
                         first {formatRelativeTime(user.firstSeenAt)}
                       </div>
-                    </td>
-                    <td className="px-4 py-3 text-right align-top">
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onViewConversations({
-                            id: user.id,
-                            label: user.displayName || user.externalUserId,
-                            apiKeyId: user.apiKeyId,
-                          });
-                        }}
-                        className="inline-flex items-center gap-1.5 rounded-md border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-[11px] font-medium text-zinc-200 transition-colors hover:border-zinc-600 hover:bg-zinc-800 hover:text-white"
-                      >
-                        <MessageSquare className="h-3 w-3 text-emerald-400" />
-                        View conversations
-                      </button>
                     </td>
                   </tr>
                 ))}
@@ -387,45 +360,6 @@ export function EndUsersPage({ onViewConversations }: EndUsersPageProps) {
                     />
                   )}
 
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between">
-                      <h3 className="text-[11px] font-medium uppercase tracking-wider text-zinc-400">
-                        Conversations ({detail.conversations.length})
-                      </h3>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onViewConversations({
-                            id: detail.user.id,
-                            label: detail.user.displayName || detail.user.externalUserId,
-                            apiKeyId: detail.user.apiKeyId,
-                          });
-                          setDetailUserId(null);
-                        }}
-                        className="text-[11px] text-emerald-400 hover:text-emerald-300"
-                      >
-                        Open all →
-                      </button>
-                    </div>
-                    {detail.conversations.length === 0 ? (
-                      <p className="text-xs text-zinc-500">No conversations yet.</p>
-                    ) : (
-                      <div className="divide-y divide-zinc-800/70 rounded-lg border border-zinc-800 bg-zinc-950/60">
-                        {detail.conversations.map((c) => (
-                          <div key={c.id} className="px-3 py-2.5 text-xs">
-                            <div className="truncate font-medium text-zinc-200">
-                              {c.title || 'Untitled conversation'}
-                            </div>
-                            <div className="font-mono-num mt-0.5 text-[10px] text-zinc-500">
-                              {formatNumber(c.messageCount)} turns ·{' '}
-                              {formatCompact(c.totalInputTokens + c.totalOutputTokens)} tok ·{' '}
-                              {formatRelativeTime(c.updatedAt)}
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
                 </>
               )}
             </div>

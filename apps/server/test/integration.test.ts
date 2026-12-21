@@ -46,7 +46,6 @@ describe('API Gateway + Admin CRM integration', () => {
   const upstreamCalls: RecordedUpstreamCall[] = [];
   const createdKeyIds: string[] = [];
   const createdRequestIds: string[] = [];
-  const createdSessionIds: string[] = [];
   const createdExternalUserIds: string[] = [];
   const testTag = `itest-${Date.now()}`;
   let originalPricing: {
@@ -226,11 +225,6 @@ describe('API Gateway + Admin CRM integration', () => {
         await query('DELETE FROM api_keys WHERE id = ANY($1::uuid[])', [createdKeyIds]);
       }
       await query('DELETE FROM api_requests WHERE api_key_name_snapshot LIKE $1', [`${testTag}%`]);
-      if (createdSessionIds.length > 0) {
-        await query('DELETE FROM conversations WHERE external_session_id = ANY($1::text[])', [
-          createdSessionIds,
-        ]);
-      }
       if (createdExternalUserIds.length > 0) {
         await query('DELETE FROM end_users WHERE external_user_id = ANY($1::text[])', [
           createdExternalUserIds,
@@ -260,9 +254,7 @@ describe('API Gateway + Admin CRM integration', () => {
 
   let primaryKeyId = '';
   let primarySecretKey = '';
-  let chatConversationId = '';
   let primaryEndUserDbId = '';
-  let primaryConversationDbId = '';
   let sampleLogId = '';
 
   it('1. rejects unauthenticated admin requests with 401', async () => {
@@ -355,9 +347,7 @@ describe('API Gateway + Admin CRM integration', () => {
 
   it('4. proxies non-streaming /v1/messages with upstream key and logs CRM data', async () => {
     const extUserId = `${testTag}-user-1`;
-    const extSessionId = `${testTag}-sess-1`;
     createdExternalUserIds.push(extUserId);
-    createdSessionIds.push(extSessionId);
 
     const beforeCount = upstreamCalls.length;
     const res = await fetch(`${appUrl}/v1/messages`, {
@@ -368,7 +358,6 @@ describe('API Gateway + Admin CRM integration', () => {
         'x-user-id': extUserId,
         'x-user-name': 'Alice Tester',
         'x-user-email': 'alice@example.com',
-        'x-session-id': extSessionId,
       },
       body: JSON.stringify({
         model: 'claude-sonnet-4-5',
@@ -392,13 +381,12 @@ describe('API Gateway + Admin CRM integration', () => {
 
     const dbRes = await query<{
       id: string;
-      conversation_id: string;
       end_user_id: string;
       input_tokens: number;
       output_tokens: number;
       output_text_preview: string;
     }>(
-      `SELECT id, conversation_id, end_user_id, input_tokens, output_tokens, output_text_preview
+      `SELECT id, end_user_id, input_tokens, output_tokens, output_text_preview
        FROM api_requests
        WHERE api_key_id = $1 AND stream = false
        ORDER BY created_at DESC LIMIT 1`,
@@ -408,9 +396,7 @@ describe('API Gateway + Admin CRM integration', () => {
     assert.ok(logRow);
     createdRequestIds.push(logRow.id);
     sampleLogId = logRow.id;
-    primaryConversationDbId = logRow.conversation_id;
     primaryEndUserDbId = logRow.end_user_id;
-    assert.ok(logRow.conversation_id);
     assert.ok(logRow.end_user_id);
     assert.equal(logRow.input_tokens, 13);
     assert.equal(logRow.output_tokens, 9);
@@ -459,7 +445,7 @@ describe('API Gateway + Admin CRM integration', () => {
     assert.equal(logRow.output_tokens, 7);
   });
 
-  it('6. /v1/chat persists conversation and reloads turn 1 history on turn 2', async () => {
+  it('6. /v1/chat is stateless and does not reload prior turns', async () => {
     const extUserId = `${testTag}-chat-user`;
     createdExternalUserIds.push(extUserId);
 
@@ -473,13 +459,11 @@ describe('API Gateway + Admin CRM integration', () => {
     });
     assert.equal(turn1Res.status, 200);
     const turn1 = (await turn1Res.json()) as {
-      conversation_id: string;
+      conversation_id?: string;
       request_id: string;
       reply: string;
     };
-    assert.ok(turn1.conversation_id);
-    chatConversationId = turn1.conversation_id;
-    createdSessionIds.push(chatConversationId);
+    assert.equal(turn1.conversation_id, undefined);
     createdRequestIds.push(turn1.request_id);
 
     const callIndexBeforeTurn2 = upstreamCalls.length;
@@ -487,27 +471,24 @@ describe('API Gateway + Admin CRM integration', () => {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-api-key': primarySecretKey },
       body: JSON.stringify({
-        conversation_id: chatConversationId,
         message: 'Second turn follow-up',
       }),
     });
     assert.equal(turn2Res.status, 200);
     const turn2 = (await turn2Res.json()) as {
-      conversation_id: string;
+      conversation_id?: string;
       request_id: string;
       reply: string;
     };
-    assert.equal(turn2.conversation_id, chatConversationId);
+    assert.equal(turn2.conversation_id, undefined);
     createdRequestIds.push(turn2.request_id);
-    assert.equal(turn2.reply, 'Mock reply (messages=3)');
+    assert.equal(turn2.reply, 'Mock reply (messages=1)');
 
     const turn2Upstream = upstreamCalls[callIndexBeforeTurn2];
     assert.ok(turn2Upstream);
     const sentMessages = turn2Upstream.body?.messages as Array<{ role: string; content: string }>;
-    assert.equal(sentMessages.length, 3);
-    assert.deepEqual(sentMessages[0], { role: 'user', content: 'First turn question' });
-    assert.deepEqual(sentMessages[1], { role: 'assistant', content: 'Mock reply (messages=1)' });
-    assert.deepEqual(sentMessages[2], { role: 'user', content: 'Second turn follow-up' });
+    assert.equal(sentMessages.length, 1);
+    assert.deepEqual(sentMessages[0], { role: 'user', content: 'Second turn follow-up' });
   });
 
   it('7. enforces RPM limit with 429 on 3rd request', async () => {
@@ -534,19 +515,13 @@ describe('API Gateway + Admin CRM integration', () => {
   });
 
   it('8. admin CRM endpoints return accurate aggregated data', async () => {
-    const [overviewRes, logsRes, logDetailRes, convsRes, convDetailRes, usersRes, userDetailRes] =
+    const [overviewRes, logsRes, logDetailRes, usersRes, userDetailRes] =
       await Promise.all([
         fetch(`${appUrl}/api/admin/overview`, { headers: { cookie: adminCookie } }),
         fetch(`${appUrl}/api/admin/logs?apiKeyId=${primaryKeyId}`, {
           headers: { cookie: adminCookie },
         }),
         fetch(`${appUrl}/api/admin/logs/${sampleLogId}`, { headers: { cookie: adminCookie } }),
-        fetch(`${appUrl}/api/admin/conversations?apiKeyId=${primaryKeyId}`, {
-          headers: { cookie: adminCookie },
-        }),
-        fetch(`${appUrl}/api/admin/conversations/${primaryConversationDbId}`, {
-          headers: { cookie: adminCookie },
-        }),
         fetch(`${appUrl}/api/admin/users?apiKeyId=${primaryKeyId}`, {
           headers: { cookie: adminCookie },
         }),
@@ -571,14 +546,6 @@ describe('API Gateway + Admin CRM integration', () => {
     const logDetail = (await logDetailRes.json()) as { log: { id: string } };
     assert.equal(logDetail.log.id, sampleLogId);
 
-    assert.equal(convsRes.status, 200);
-    const convs = (await convsRes.json()) as { total: number };
-    assert.ok(convs.total >= 2);
-
-    assert.equal(convDetailRes.status, 200);
-    const convDetail = (await convDetailRes.json()) as { requests: unknown[] };
-    assert.ok(convDetail.requests.length >= 1);
-
     assert.equal(usersRes.status, 200);
     const users = (await usersRes.json()) as { total: number };
     assert.ok(users.total >= 2);
@@ -586,10 +553,8 @@ describe('API Gateway + Admin CRM integration', () => {
     assert.equal(userDetailRes.status, 200);
     const userDetail = (await userDetailRes.json()) as {
       user: { id: string };
-      conversations: unknown[];
     };
     assert.equal(userDetail.user.id, primaryEndUserDbId);
-    assert.ok(userDetail.conversations.length >= 1);
   });
 
   it('9. deleting key invalidates cache immediately while preserving historical api_requests', async () => {
@@ -791,11 +756,9 @@ describe('API Gateway + Admin CRM integration', () => {
     });
     assert.equal(chatARes.status, 200);
     const chatA = (await chatARes.json()) as {
-      conversation_id: string;
       request_id: string;
       usage: { input_tokens: number; output_tokens: number; cost_usd: number };
     };
-    createdSessionIds.push(chatA.conversation_id);
     createdRequestIds.push(chatA.request_id);
     const expectedGlobalInputUsd = Number((13 * globalInputRate).toFixed(8));
     const expectedGlobalOutputUsd = Number((9 * globalOutputRate).toFixed(8));
@@ -812,11 +775,9 @@ describe('API Gateway + Admin CRM integration', () => {
     });
     assert.equal(chatBRes.status, 200);
     const chatB = (await chatBRes.json()) as {
-      conversation_id: string;
       request_id: string;
       usage: { input_tokens: number; output_tokens: number; cost_usd: number };
     };
-    createdSessionIds.push(chatB.conversation_id);
     createdRequestIds.push(chatB.request_id);
     const expectedCustomInputUsd = Number((13 * customInputRate).toFixed(8));
     const expectedCustomOutputUsd = Number((9 * customOutputRate).toFixed(8));
@@ -825,7 +786,7 @@ describe('API Gateway + Admin CRM integration', () => {
     );
     assert.equal(chatB.usage.cost_usd, expectedCustomTotalUsd);
 
-    // Verify stored costs in api_requests and conversations
+    // Verify stored costs in api_requests
     const reqARow = await query<{
       input_cost_usd: string;
       output_cost_usd: string;
@@ -837,11 +798,11 @@ describe('API Gateway + Admin CRM integration', () => {
     assert.equal(Number(reqARow.rows[0]?.output_cost_usd), expectedGlobalOutputUsd);
     assert.equal(Number(reqARow.rows[0]?.total_cost_usd), expectedGlobalTotalUsd);
 
-    const convBRow = await query<{ total_cost_usd: string }>(
-      'SELECT total_cost_usd FROM conversations WHERE api_key_id = $1 AND external_session_id = $2',
-      [keyB.key.id, chatB.conversation_id],
+    const reqBRow = await query<{ total_cost_usd: string }>(
+      'SELECT total_cost_usd FROM api_requests WHERE id = $1',
+      [chatB.request_id],
     );
-    assert.equal(Number(convBRow.rows[0]?.total_cost_usd), expectedCustomTotalUsd);
+    assert.equal(Number(reqBRow.rows[0]?.total_cost_usd), expectedCustomTotalUsd);
 
     // Auth separation checks
     const [adminOnMe, adminOnUsage, keyOnSettings] = await Promise.all([

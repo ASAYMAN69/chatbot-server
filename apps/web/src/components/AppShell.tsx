@@ -5,7 +5,6 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
-  MessageSquare,
   ScrollText,
   Settings,
   Users,
@@ -14,7 +13,7 @@ import {
 import type { AdminUser } from '@chatbot/shared';
 import { cn } from '../utils/format';
 
-export type NavTab = 'overview' | 'keys' | 'logs' | 'conversations' | 'users' | 'settings';
+export type NavTab = 'overview' | 'keys' | 'logs' | 'users' | 'settings';
 
 const NAV_ITEMS: Array<{
   id: NavTab;
@@ -24,7 +23,6 @@ const NAV_ITEMS: Array<{
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
   { id: 'keys', label: 'API Keys', icon: KeyRound },
   { id: 'logs', label: 'API Logs', icon: ScrollText },
-  { id: 'conversations', label: 'Conversations', icon: MessageSquare },
   { id: 'users', label: 'End Users', icon: Users },
   { id: 'settings', label: 'Settings', icon: Settings },
 ];

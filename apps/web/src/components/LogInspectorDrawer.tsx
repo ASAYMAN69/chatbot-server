@@ -1,10 +1,8 @@
 import { useEffect, useState } from 'react';
 import {
   AlertTriangle,
-  ArrowUpRight,
   Check,
   Copy,
-  MessageSquare,
   X,
 } from 'lucide-react';
 import type { ApiRequestDetail } from '@chatbot/shared';
@@ -128,7 +126,6 @@ interface LogInspectorDrawerProps {
   logId: string | null;
   initialLog?: ApiRequestDetail | null;
   onClose: () => void;
-  onOpenConversation?: (conversationId: string) => void;
 }
 
 type TabKey = 'transcript' | 'request' | 'response';
@@ -137,7 +134,6 @@ export function LogInspectorDrawer({
   logId,
   initialLog,
   onClose,
-  onOpenConversation,
 }: LogInspectorDrawerProps) {
   const toast = useToast();
   const [log, setLog] = useState<ApiRequestDetail | null>(initialLog ?? null);
@@ -334,28 +330,6 @@ export function LogInspectorDrawer({
                   <dt className="text-[11px] text-zinc-500">End User</dt>
                   <dd className="font-mono mt-0.5 truncate text-zinc-300">
                     {log.endUserExternalId || '—'}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-[11px] text-zinc-500">Conversation</dt>
-                  <dd className="mt-0.5">
-                    {log.conversationId && onOpenConversation ? (
-                      <button
-                        type="button"
-                        onClick={() => onOpenConversation(log.conversationId!)}
-                        className="inline-flex items-center gap-1 text-emerald-400 transition-colors hover:text-emerald-300"
-                      >
-                        <MessageSquare className="h-3 w-3" />
-                        <span>Open thread</span>
-                        <ArrowUpRight className="h-3 w-3" />
-                      </button>
-                    ) : log.conversationId ? (
-                      <span className="font-mono text-zinc-400">
-                        {log.conversationId.slice(0, 8)}
-                      </span>
-                    ) : (
-                      <span className="text-zinc-500">—</span>
-                    )}
                   </dd>
                 </div>
               </dl>

@@ -66,7 +66,6 @@ export const ChatUserSchema = z.object({
 
 export const ChatRequestSchema = z.object({
   message: z.string().min(1).max(100_000),
-  conversation_id: z.string().trim().min(1).max(200).optional(),
   user: ChatUserSchema.optional(),
   model: z.string().trim().min(1).max(120).optional(),
   max_tokens: z.number().int().positive().max(200_000).optional(),
@@ -84,14 +83,6 @@ export const LogsQuerySchema = z.object({
   search: z.string().trim().max(200).optional(),
   dateFrom: z.string().datetime({ offset: true }).optional(),
   dateTo: z.string().datetime({ offset: true }).optional(),
-});
-
-export const ConversationsQuerySchema = z.object({
-  page: z.coerce.number().int().positive().default(1),
-  pageSize: z.coerce.number().int().min(1).max(100).default(25),
-  apiKeyId: z.string().uuid().optional(),
-  endUserId: z.string().uuid().optional(),
-  search: z.string().trim().max(200).optional(),
 });
 
 export const UsersQuerySchema = z.object({
@@ -116,7 +107,6 @@ export type CreateApiKeyInput = z.infer<typeof CreateApiKeySchema>;
 export type UpdateApiKeyInput = z.infer<typeof UpdateApiKeySchema>;
 export type ChatRequestInput = z.infer<typeof ChatRequestSchema>;
 export type LogsQueryInput = z.infer<typeof LogsQuerySchema>;
-export type ConversationsQueryInput = z.infer<typeof ConversationsQuerySchema>;
 export type UsersQueryInput = z.infer<typeof UsersQuerySchema>;
 export type KeyUsageQueryInput = z.infer<typeof KeyUsageQuerySchema>;
 export type KeyUsageRequestsQueryInput = z.infer<typeof KeyUsageRequestsQuerySchema>;

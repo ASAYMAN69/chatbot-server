@@ -13,7 +13,7 @@ export function buildGatewayCorsHeaders(origin: string | undefined): Record<stri
   return {
     'Access-Control-Allow-Origin': origin && origin.length > 0 ? origin : '*',
     'Access-Control-Allow-Headers':
-      'Content-Type, Authorization, x-api-key, anthropic-version, anthropic-beta, x-session-id, x-conversation-id, x-user-id, x-user-name, x-user-email',
+      'Content-Type, Authorization, x-api-key, anthropic-version, anthropic-beta, x-user-id, x-user-name, x-user-email',
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
     'Access-Control-Max-Age': '86400',
     Vary: 'Origin',
@@ -59,7 +59,6 @@ export interface ProxyAnthropicParams {
   upstreamBaseUrl: string;
   upstreamApiKey: string;
   upstreamAnthropicVersion: string;
-  conversationId: string | null;
   endUserId: string | null;
   originalPayloadForLog?: Record<string, unknown>;
   corsOrigin?: string;
@@ -165,7 +164,6 @@ export async function proxyAnthropicMessages(params: ProxyAnthropicParams): Prom
     upstreamBaseUrl,
     upstreamApiKey,
     upstreamAnthropicVersion,
-    conversationId,
     endUserId,
     corsOrigin,
   } = params;
@@ -241,8 +239,7 @@ export async function proxyAnthropicMessages(params: ProxyAnthropicParams): Prom
     await recordApiRequest({
       apiKeyId: apiKey.id,
       apiKeyNameSnapshot: apiKey.name,
-      conversationId,
-      endUserId,
+        endUserId,
       endpoint,
       model: requestedModel,
       stream: isStreamRequested,
@@ -300,8 +297,7 @@ export async function proxyAnthropicMessages(params: ProxyAnthropicParams): Prom
     const requestId = await recordApiRequest({
       apiKeyId: apiKey.id,
       apiKeyNameSnapshot: apiKey.name,
-      conversationId,
-      endUserId,
+        endUserId,
       endpoint,
       model: resolvedModel,
       stream: isStreamRequested,
@@ -538,8 +534,7 @@ export async function proxyAnthropicMessages(params: ProxyAnthropicParams): Prom
     await recordApiRequest({
       apiKeyId: apiKey.id,
       apiKeyNameSnapshot: apiKey.name,
-      conversationId,
-      endUserId,
+        endUserId,
       endpoint,
       model: resolvedModel,
       stream: true,
@@ -599,7 +594,6 @@ export async function proxyModelsList(params: ProxyModelsParams): Promise<void> 
     await recordApiRequest({
       apiKeyId: apiKey.id,
       apiKeyNameSnapshot: apiKey.name,
-      conversationId: null,
       endUserId: null,
       endpoint: '/v1/models',
       model: '',
@@ -657,7 +651,6 @@ export async function proxyModelsList(params: ProxyModelsParams): Promise<void> 
   await recordApiRequest({
     apiKeyId: apiKey.id,
     apiKeyNameSnapshot: apiKey.name,
-    conversationId: null,
     endUserId: null,
     endpoint: '/v1/models',
     model: '',

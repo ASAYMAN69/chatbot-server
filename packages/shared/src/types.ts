@@ -73,7 +73,6 @@ export interface ApiRequestSummary {
   id: string;
   apiKeyId: string | null;
   apiKeyName: string;
-  conversationId: string | null;
   endUserId: string | null;
   endUserExternalId: string | null;
   endpoint: string;
@@ -102,28 +101,6 @@ export interface ApiRequestDetail extends ApiRequestSummary {
   responsePayload: Record<string, unknown>;
 }
 
-export interface ConversationSummary {
-  id: string;
-  apiKeyId: string;
-  apiKeyName: string;
-  endUserId: string | null;
-  endUserExternalId: string | null;
-  endUserName: string | null;
-  externalSessionId: string | null;
-  title: string;
-  messageCount: number;
-  totalInputTokens: number;
-  totalOutputTokens: number;
-  totalCostUsd: number;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface ConversationDetail {
-  conversation: ConversationSummary;
-  requests: ApiRequestDetail[];
-}
-
 export interface EndUserSummary {
   id: string;
   apiKeyId: string;
@@ -132,7 +109,6 @@ export interface EndUserSummary {
   displayName: string | null;
   email: string | null;
   metadata: Record<string, unknown>;
-  conversationCount: number;
   requestCount: number;
   totalTokens: number;
   totalCostUsd: number;
@@ -142,7 +118,6 @@ export interface EndUserSummary {
 
 export interface EndUserDetail {
   user: EndUserSummary;
-  conversations: ConversationSummary[];
 }
 
 export interface DailySeriesPoint {
@@ -177,7 +152,6 @@ export interface OverviewStats {
     totalKeys: number;
     errorRate: number;
     avgLatencyMs: number;
-    totalConversations: number;
     totalEndUsers: number;
   };
   dailySeries: DailySeriesPoint[];
