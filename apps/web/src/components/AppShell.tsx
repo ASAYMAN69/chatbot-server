@@ -40,7 +40,6 @@ interface AppShellProps {
 export function AppShell({
   activeTab,
   onSelectTab,
-  admin,
   onLogout,
   children,
 }: AppShellProps) {
@@ -138,9 +137,6 @@ export function AppShell({
           </div>
 
           <div className="flex items-center gap-2 sm:gap-3">
-            <span className="inline-flex items-center rounded-md border border-zinc-800 bg-zinc-900/70 px-2.5 py-1 text-[11px] font-medium text-zinc-200">
-              {admin.username}
-            </span>
             <button
               type="button"
               onClick={onLogout}

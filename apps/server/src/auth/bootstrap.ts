@@ -9,10 +9,12 @@ interface AdminUserRow {
   password_hash: string;
 }
 
+const PRIMARY_ADMIN_NAME = 'admin';
+
 export async function ensureAdminUser(cfg: AppConfig = defaultConfig): Promise<{ id: string; username: string }> {
   const existing = await query<AdminUserRow>(
     'SELECT id, username, password_hash FROM admin_users WHERE username = $1 LIMIT 1',
-    [cfg.adminUsername],
+    [PRIMARY_ADMIN_NAME],
   );
 
   if (existing.rowCount === 0 || !existing.rows[0]) {
@@ -22,7 +24,7 @@ export async function ensureAdminUser(cfg: AppConfig = defaultConfig): Promise<{
        VALUES ($1, $2)
        ON CONFLICT (username) DO UPDATE SET password_hash = EXCLUDED.password_hash, updated_at = now()
        RETURNING id, username`,
-      [cfg.adminUsername, passwordHash],
+      [PRIMARY_ADMIN_NAME, passwordHash],
     );
     const row = inserted.rows[0];
     if (!row) {

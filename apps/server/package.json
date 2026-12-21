@@ -8,7 +8,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "dev": "tsx watch src/index.ts",
     "start": "node --max-old-space-size=256 --dns-result-order=ipv4first --no-network-family-autoselection dist/index.js",
-    "db:migrate": "tsx src/db/migrate.ts",
+    "db:migrate": "tsx src/db/migrate-cli.ts",
     "test": "node --test --import tsx test/integration.test.ts"
   },
   "dependencies": {

@@ -312,13 +312,12 @@ export const adminRoutes: FastifyPluginAsync = async (app) => {
   app.post('/api/admin/auth/login', async (req, reply) => {
     const parsed = LoginSchema.safeParse(req.body);
     if (!parsed.success) {
-      return reply.code(400).send({ error: 'Invalid username or password format' });
+      return reply.code(400).send({ error: 'Password is required' });
     }
 
-    const { username, password } = parsed.data;
+    const { password } = parsed.data;
     const res = await query<{ id: string; username: string; password_hash: string }>(
-      'SELECT id, username, password_hash FROM admin_users WHERE username = $1 LIMIT 1',
-      [username],
+      `SELECT id, username, password_hash FROM admin_users WHERE username = 'admin' LIMIT 1`,
     );
     const user = res.rows[0];
     if (!user) {

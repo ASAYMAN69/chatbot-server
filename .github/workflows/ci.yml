@@ -32,7 +32,6 @@ jobs:
       HOST: 127.0.0.1
       PORT: "3000"
       NODE_ENV: test
-      ADMIN_USERNAME: admin
       ADMIN_PASSWORD: ci-test-password-only-123456
       SESSION_SECRET: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
       ENCRYPTION_KEY: abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789
@@ -69,7 +68,7 @@ jobs:
       - name: Typecheck
         run: pnpm typecheck
 
-      - name: Build all packages
+      - name: Build all packages and standalone bundle
         run: pnpm build
 
       - name: Run database migrations
@@ -77,3 +76,45 @@ jobs:
 
       - name: Run integration tests
         run: pnpm test
+
+      - name: Smoke test zero-node_modules standalone bundle
+        run: |
+          rm -rf /tmp/chatbot-standalone-test
+          cp -r dist/standalone /tmp/chatbot-standalone-test
+          ls -lh /tmp/chatbot-standalone-test
+          node --max-old-space-size=256 /tmp/chatbot-standalone-test/server.mjs > /tmp/standalone.log 2>&1 &
+          SERVER_PID=$!
+          trap "kill $SERVER_PID 2>/dev/null || true; wait $SERVER_PID 2>/dev/null || true" EXIT
+
+          for i in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:3000/healthz > /dev/null; then
+              break
+            fi
+            sleep 0.25
+          done
+
+          HEALTH=$(curl -sf http://127.0.0.1:3000/healthz)
+          echo "healthz: $HEALTH"
+          echo "$HEALTH" | grep -q '"appVersion":"1.1.0"'
+          echo "$HEALTH" | grep -q '"schemaVersion":2'
+
+          ROOT_HTML=$(curl -sf http://127.0.0.1:3000/)
+          echo "$ROOT_HTML" | grep -q '<div id="root">'
+
+          ME_CODE=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:3000/api/admin/auth/me)
+          echo "unauth /api/admin/auth/me: $ME_CODE"
+          test "$ME_CODE" = "401"
+
+          LOGIN_HEADERS=$(curl -si -X POST http://127.0.0.1:3000/api/admin/auth/login \
+            -H "content-type: application/json" \
+            -d "{\"password\":\"$ADMIN_PASSWORD\"}")
+          echo "$LOGIN_HEADERS" | head -n 1 | grep -q "200"
+          echo "$LOGIN_HEADERS" | grep -qi "set-cookie: cg_admin_session="
+          echo "Standalone zero-node_modules smoke test PASSED!"
+
+      - name: Upload standalone bundle artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: chatbot-server-standalone
+          path: dist/standalone
+          retention-days: 14

@@ -264,14 +264,14 @@ describe('API Gateway + Admin CRM integration', () => {
     const badRes = await fetch(`${appUrl}/api/admin/auth/login`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ username: config.adminUsername, password: 'definitely-wrong-password' }),
+      body: JSON.stringify({ password: 'definitely-wrong-password' }),
     });
     assert.equal(badRes.status, 401);
 
     const goodRes = await fetch(`${appUrl}/api/admin/auth/login`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ username: config.adminUsername, password: config.adminPassword }),
+      body: JSON.stringify({ password: config.adminPassword }),
     });
     assert.equal(goodRes.status, 200);
     const setCookie = goodRes.headers.get('set-cookie');
@@ -279,7 +279,7 @@ describe('API Gateway + Admin CRM integration', () => {
     adminCookie = setCookie.split(';')[0] ?? '';
 
     const data = (await goodRes.json()) as { admin: { id: string; username: string } };
-    assert.equal(data.admin.username, config.adminUsername);
+    assert.equal(data.admin.username, 'admin');
   });
 
   it('3. creates API key, reveals matching secret, pauses (403), and resumes (live)', async () => {

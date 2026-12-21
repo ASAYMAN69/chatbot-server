@@ -9,6 +9,8 @@ const __dirname = path.dirname(__filename);
 
 function resolveWebDistDir(): string | null {
   const candidates = [
+    path.resolve(__dirname, 'public'),
+    path.resolve(process.cwd(), 'dist/standalone/public'),
     path.resolve(__dirname, '../../web/dist'),
     path.resolve(__dirname, '../../../apps/web/dist'),
     path.resolve(process.cwd(), 'apps/web/dist'),
