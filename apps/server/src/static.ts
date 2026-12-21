@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import fastifyStatic from '@fastify/static';
+import { ADMIN_API_PREFIX, ADMIN_BASE_PATH } from '@chatbot/shared';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { getSession, SESSION_COOKIE_NAME } from './auth/session.js';
 
@@ -9,11 +10,11 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const PAGE_ROUTES: Array<{ route: string; file: string; auth: boolean }> = [
-  { route: '/overview', file: 'overview.html', auth: true },
-  { route: '/keys', file: 'keys.html', auth: true },
-  { route: '/logs', file: 'logs.html', auth: true },
-  { route: '/settings', file: 'settings.html', auth: true },
-  { route: '/login', file: 'login.html', auth: false },
+  { route: `${ADMIN_BASE_PATH}/overview`, file: 'overview.html', auth: true },
+  { route: `${ADMIN_BASE_PATH}/keys`, file: 'keys.html', auth: true },
+  { route: `${ADMIN_BASE_PATH}/logs`, file: 'logs.html', auth: true },
+  { route: `${ADMIN_BASE_PATH}/settings`, file: 'settings.html', auth: true },
+  { route: `${ADMIN_BASE_PATH}/login`, file: 'login.html', auth: false },
 ];
 
 function resolveWebDistDir(): string | null {
@@ -39,6 +40,8 @@ function isApiPath(urlPath: string): boolean {
     pathname === '/healthz' ||
     pathname === '/api' ||
     pathname.startsWith('/api/') ||
+    pathname === ADMIN_API_PREFIX ||
+    pathname.startsWith(`${ADMIN_API_PREFIX}/`) ||
     pathname === '/v1' ||
     pathname.startsWith('/v1/')
   );
@@ -62,21 +65,19 @@ export async function registerStaticAndPages(app: FastifyInstance): Promise<void
     return reply.type('text/html; charset=utf-8').sendFile(file);
   };
 
-  app.get('/', async (_req, reply) => reply.redirect('/overview'));
-
   for (const page of PAGE_ROUTES) {
     app.get(page.route, async (req, reply) => {
       const admin = await getSession(req.cookies?.[SESSION_COOKIE_NAME]).catch(() => null);
 
       if (!page.auth) {
         if (admin) {
-          return reply.redirect('/overview');
+          return reply.redirect(`${ADMIN_BASE_PATH}/overview`);
         }
         return sendPage(reply, page.file);
       }
 
       if (!admin) {
-        return reply.redirect(`/login?next=${encodeURIComponent(req.url)}`);
+        return reply.redirect(`${ADMIN_BASE_PATH}/login?next=${encodeURIComponent(req.url)}`);
       }
       return sendPage(reply, page.file);
     });

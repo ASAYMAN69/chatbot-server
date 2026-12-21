@@ -9,6 +9,7 @@ import {
   Settings,
   X,
 } from 'lucide-react';
+import { ADMIN_BASE_PATH } from '@chatbot/shared';
 import { cn } from '../utils/format';
 
 export type NavTab = 'overview' | 'keys' | 'logs' | 'settings';
@@ -54,7 +55,7 @@ export function AppShell({ page, onLogout, children }: AppShellProps) {
           return (
             <a
               key={item.id}
-              href={`/${item.id}`}
+              href={`${ADMIN_BASE_PATH}/${item.id}`}
               onClick={() => setMobileOpen(false)}
               aria-current={active ? 'page' : undefined}
               className={cn(

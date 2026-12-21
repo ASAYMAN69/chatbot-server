@@ -1,4 +1,5 @@
 import {
+  ADMIN_API_PREFIX,
   CreateApiKeySchema,
   LoginSchema,
   LogsQuerySchema,
@@ -26,6 +27,8 @@ import { config } from '../config.js';
 import { query } from '../db/pool.js';
 import { invalidateKeyCache } from '../gateway/key-auth.js';
 import { invalidateRateLimitBucket } from '../gateway/rate-limit.js';
+
+const API = ADMIN_API_PREFIX;
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -214,7 +217,7 @@ async function fetchApiKeyById(id: string): Promise<ApiKeyAggRow | null> {
 
 export const adminRoutes: FastifyPluginAsync = async (app) => {
   // Public login route
-  app.post('/api/admin/auth/login', async (req, reply) => {
+  app.post(API + '/auth/login', async (req, reply) => {
     const parsed = LoginSchema.safeParse(req.body);
     if (!parsed.success) {
       return reply.code(400).send({ error: 'Password is required' });
@@ -243,16 +246,16 @@ export const adminRoutes: FastifyPluginAsync = async (app) => {
   app.register(async (protectedApp) => {
     protectedApp.addHook('preHandler', adminAuthGuard);
 
-    protectedApp.post('/api/admin/auth/logout', async (req, reply) => {
+    protectedApp.post(API + '/auth/logout', async (req, reply) => {
       await destroySession(req, reply);
       return reply.code(200).send({ ok: true });
     });
 
-    protectedApp.get('/api/admin/auth/me', async (req, reply) => {
+    protectedApp.get(API + '/auth/me', async (req, reply) => {
       return reply.code(200).send({ admin: req.admin });
     });
 
-    protectedApp.get('/api/admin/overview', async (_req, reply) => {
+    protectedApp.get(API + '/overview', async (_req, reply) => {
       const [kpiRes, keyCountRes, seriesRes, topKeysRes, recentRes] =
         await Promise.all([
           query<{
@@ -400,12 +403,12 @@ export const adminRoutes: FastifyPluginAsync = async (app) => {
     });
 
     // API Keys CRUD
-    protectedApp.get('/api/admin/keys', async (_req, reply) => {
+    protectedApp.get(API + '/keys', async (_req, reply) => {
       const res = await query<ApiKeyAggRow>(`${API_KEY_SELECT_SQL} ORDER BY k.created_at DESC`);
       return reply.code(200).send({ items: res.rows.map(mapApiKeySummary) });
     });
 
-    protectedApp.post('/api/admin/keys', async (req, reply) => {
+    protectedApp.post(API + '/keys', async (req, reply) => {
       const parsed = CreateApiKeySchema.safeParse(req.body);
       if (!parsed.success) {
         return reply.code(400).send({
@@ -475,7 +478,7 @@ export const adminRoutes: FastifyPluginAsync = async (app) => {
       });
     });
 
-    protectedApp.get('/api/admin/keys/:id', async (req, reply) => {
+    protectedApp.get(API + '/keys/:id', async (req, reply) => {
       const { id } = req.params as { id: string };
       if (!isValidUuid(id)) {
         return reply.code(400).send({ error: 'Invalid API key ID' });
@@ -489,7 +492,7 @@ export const adminRoutes: FastifyPluginAsync = async (app) => {
       return reply.code(200).send({ key: mapApiKeyDetail(row) });
     });
 
-    protectedApp.post('/api/admin/keys/:id/reveal', async (req, reply) => {
+    protectedApp.post(API + '/keys/:id/reveal', async (req, reply) => {
       const { id } = req.params as { id: string };
       if (!isValidUuid(id)) {
         return reply.code(400).send({ error: 'Invalid API key ID' });
@@ -508,7 +511,7 @@ export const adminRoutes: FastifyPluginAsync = async (app) => {
       return reply.code(200).send({ secretKey });
     });
 
-    protectedApp.patch('/api/admin/keys/:id', async (req, reply) => {
+    protectedApp.patch(API + '/keys/:id', async (req, reply) => {
       const { id } = req.params as { id: string };
       if (!isValidUuid(id)) {
         return reply.code(400).send({ error: 'Invalid API key ID' });
@@ -593,7 +596,7 @@ export const adminRoutes: FastifyPluginAsync = async (app) => {
       return reply.code(200).send({ key: mapApiKeyDetail(fullRow) });
     });
 
-    protectedApp.delete('/api/admin/keys/:id', async (req, reply) => {
+    protectedApp.delete(API + '/keys/:id', async (req, reply) => {
       const { id } = req.params as { id: string };
       if (!isValidUuid(id)) {
         return reply.code(400).send({ error: 'Invalid API key ID' });
@@ -614,7 +617,7 @@ export const adminRoutes: FastifyPluginAsync = async (app) => {
     });
 
     // Logs
-    protectedApp.get('/api/admin/logs', async (req, reply) => {
+    protectedApp.get(API + '/logs', async (req, reply) => {
       const parsed = LogsQuerySchema.safeParse(req.query);
       if (!parsed.success) {
         return reply.code(400).send({ error: 'Invalid query parameters' });
@@ -697,7 +700,7 @@ export const adminRoutes: FastifyPluginAsync = async (app) => {
       return reply.code(200).send(response);
     });
 
-    protectedApp.get('/api/admin/logs/:id', async (req, reply) => {
+    protectedApp.get(API + '/logs/:id', async (req, reply) => {
       const { id } = req.params as { id: string };
       if (!isValidUuid(id)) {
         return reply.code(400).send({ error: 'Invalid log ID' });

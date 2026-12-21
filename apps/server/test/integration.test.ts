@@ -5,7 +5,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { after, before, describe, it } from 'node:test';
-import { APP_VERSION, REQUIRED_SCHEMA_VERSION } from '@chatbot/shared';
+import { ADMIN_API_PREFIX, ADMIN_BASE_PATH, APP_VERSION, REQUIRED_SCHEMA_VERSION } from '@chatbot/shared';
 import type { FastifyInstance } from 'fastify';
 import { buildApp } from '../src/app.js';
 import { ensureAdminUser } from '../src/auth/bootstrap.js';
@@ -196,7 +196,7 @@ describe('API Gateway + Admin CRM integration', () => {
     try {
       // Logout test admin session if created
       if (adminCookie) {
-        await fetch(`${appUrl}/api/admin/auth/logout`, {
+        await fetch(`${appUrl}${ADMIN_API_PREFIX}/auth/logout`, {
           method: 'POST',
           headers: { cookie: adminCookie },
         }).catch(() => undefined);
@@ -224,22 +224,22 @@ describe('API Gateway + Admin CRM integration', () => {
 
   it('1. rejects unauthenticated admin requests with 401', async () => {
     const [keysRes, overviewRes] = await Promise.all([
-      fetch(`${appUrl}/api/admin/keys`),
-      fetch(`${appUrl}/api/admin/overview`),
+      fetch(`${appUrl}${ADMIN_API_PREFIX}/keys`),
+      fetch(`${appUrl}${ADMIN_API_PREFIX}/overview`),
     ]);
     assert.equal(keysRes.status, 401);
     assert.equal(overviewRes.status, 401);
   });
 
   it('2. rejects wrong password and logs in with valid .env credentials', async () => {
-    const badRes = await fetch(`${appUrl}/api/admin/auth/login`, {
+    const badRes = await fetch(`${appUrl}${ADMIN_API_PREFIX}/auth/login`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ password: 'definitely-wrong-password' }),
     });
     assert.equal(badRes.status, 401);
 
-    const goodRes = await fetch(`${appUrl}/api/admin/auth/login`, {
+    const goodRes = await fetch(`${appUrl}${ADMIN_API_PREFIX}/auth/login`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ password: config.adminPassword }),
@@ -254,7 +254,7 @@ describe('API Gateway + Admin CRM integration', () => {
   });
 
   it('3. creates API key, reveals matching secret, pauses (403), and resumes (live)', async () => {
-    const createRes = await fetch(`${appUrl}/api/admin/keys`, {
+    const createRes = await fetch(`${appUrl}${ADMIN_API_PREFIX}/keys`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', cookie: adminCookie },
       body: JSON.stringify({
@@ -275,7 +275,7 @@ describe('API Gateway + Admin CRM integration', () => {
     primarySecretKey = created.secretKey;
     createdKeyIds.push(primaryKeyId);
 
-    const revealRes = await fetch(`${appUrl}/api/admin/keys/${primaryKeyId}/reveal`, {
+    const revealRes = await fetch(`${appUrl}${ADMIN_API_PREFIX}/keys/${primaryKeyId}/reveal`, {
       method: 'POST',
       headers: { cookie: adminCookie },
     });
@@ -283,7 +283,7 @@ describe('API Gateway + Admin CRM integration', () => {
     const revealed = (await revealRes.json()) as { secretKey: string };
     assert.equal(revealed.secretKey, primarySecretKey);
 
-    const pauseRes = await fetch(`${appUrl}/api/admin/keys/${primaryKeyId}`, {
+    const pauseRes = await fetch(`${appUrl}${ADMIN_API_PREFIX}/keys/${primaryKeyId}`, {
       method: 'PATCH',
       headers: { 'content-type': 'application/json', cookie: adminCookie },
       body: JSON.stringify({ status: 'paused' }),
@@ -304,7 +304,7 @@ describe('API Gateway + Admin CRM integration', () => {
     });
     assert.equal(pausedCall.status, 403);
 
-    const resumeRes = await fetch(`${appUrl}/api/admin/keys/${primaryKeyId}`, {
+    const resumeRes = await fetch(`${appUrl}${ADMIN_API_PREFIX}/keys/${primaryKeyId}`, {
       method: 'PATCH',
       headers: { 'content-type': 'application/json', cookie: adminCookie },
       body: JSON.stringify({ status: 'live' }),
@@ -446,7 +446,7 @@ describe('API Gateway + Admin CRM integration', () => {
   });
 
   it('7. enforces RPM limit with 429 on 3rd request', async () => {
-    const createRes = await fetch(`${appUrl}/api/admin/keys`, {
+    const createRes = await fetch(`${appUrl}${ADMIN_API_PREFIX}/keys`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', cookie: adminCookie },
       body: JSON.stringify({
@@ -476,11 +476,11 @@ describe('API Gateway + Admin CRM integration', () => {
   it('8. admin CRM endpoints return accurate aggregated data', async () => {
     const [overviewRes, logsRes, logDetailRes] =
       await Promise.all([
-        fetch(`${appUrl}/api/admin/overview`, { headers: { cookie: adminCookie } }),
-        fetch(`${appUrl}/api/admin/logs?apiKeyId=${primaryKeyId}`, {
+        fetch(`${appUrl}${ADMIN_API_PREFIX}/overview`, { headers: { cookie: adminCookie } }),
+        fetch(`${appUrl}${ADMIN_API_PREFIX}/logs?apiKeyId=${primaryKeyId}`, {
           headers: { cookie: adminCookie },
         }),
-        fetch(`${appUrl}/api/admin/logs/${sampleLogId}`, { headers: { cookie: adminCookie } }),
+        fetch(`${appUrl}${ADMIN_API_PREFIX}/logs/${sampleLogId}`, { headers: { cookie: adminCookie } }),
       ]);
 
     assert.equal(overviewRes.status, 200);
@@ -501,7 +501,7 @@ describe('API Gateway + Admin CRM integration', () => {
   });
 
   it('9. deleting key invalidates cache immediately while preserving historical api_requests', async () => {
-    const delRes = await fetch(`${appUrl}/api/admin/keys/${primaryKeyId}`, {
+    const delRes = await fetch(`${appUrl}${ADMIN_API_PREFIX}/keys/${primaryKeyId}`, {
       method: 'DELETE',
       headers: { cookie: adminCookie },
     });
@@ -518,7 +518,7 @@ describe('API Gateway + Admin CRM integration', () => {
     });
     assert.equal(postDeleteCall.status, 401);
 
-    const logRes = await fetch(`${appUrl}/api/admin/logs/${sampleLogId}`, {
+    const logRes = await fetch(`${appUrl}${ADMIN_API_PREFIX}/logs/${sampleLogId}`, {
       headers: { cookie: adminCookie },
     });
     assert.equal(logRes.status, 200);
@@ -615,11 +615,11 @@ describe('API Gateway + Admin CRM integration', () => {
 
   it('13. per-key pricing, key portal endpoints, auth separation, and settings routes closed', async () => {
     // Settings endpoints are removed entirely (404) — no global/system exposure
-    const settingsGetRes = await fetch(`${appUrl}/api/admin/settings`, {
+    const settingsGetRes = await fetch(`${appUrl}${ADMIN_API_PREFIX}/settings`, {
       headers: { cookie: adminCookie },
     });
     assert.equal(settingsGetRes.status, 404);
-    const settingsPatchRes = await fetch(`${appUrl}/api/admin/settings/pricing`, {
+    const settingsPatchRes = await fetch(`${appUrl}${ADMIN_API_PREFIX}/settings/pricing`, {
       method: 'PATCH',
       headers: { 'content-type': 'application/json', cookie: adminCookie },
       body: JSON.stringify({ defaultInputCostPerToken: 0.00001, defaultOutputCostPerToken: 0.00002 }),
@@ -628,7 +628,7 @@ describe('API Gateway + Admin CRM integration', () => {
 
     const keyAInputRate = 0.00001; // $10 / 1M
     const keyAOutputRate = 0.00002; // $20 / 1M
-    const createKeyARes = await fetch(`${appUrl}/api/admin/keys`, {
+    const createKeyARes = await fetch(`${appUrl}${ADMIN_API_PREFIX}/keys`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', cookie: adminCookie },
       body: JSON.stringify({
@@ -646,7 +646,7 @@ describe('API Gateway + Admin CRM integration', () => {
 
     const keyBInputRate = 0.0001; // $100 / 1M
     const keyBOutputRate = 0.0005; // $500 / 1M
-    const createKeyBRes = await fetch(`${appUrl}/api/admin/keys`, {
+    const createKeyBRes = await fetch(`${appUrl}${ADMIN_API_PREFIX}/keys`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', cookie: adminCookie },
       body: JSON.stringify({
@@ -660,7 +660,7 @@ describe('API Gateway + Admin CRM integration', () => {
     createdKeyIds.push(keyB.key.id);
 
     // Creating a key without per-key pricing is rejected
-    const missingPricingRes = await fetch(`${appUrl}/api/admin/keys`, {
+    const missingPricingRes = await fetch(`${appUrl}${ADMIN_API_PREFIX}/keys`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', cookie: adminCookie },
       body: JSON.stringify({ name: `${testTag}-no-pricing` }),
@@ -731,7 +731,7 @@ describe('API Gateway + Admin CRM integration', () => {
     const [adminOnMe, adminOnUsage, keyOnSettings] = await Promise.all([
       fetch(`${appUrl}/v1/me`, { headers: { cookie: adminCookie } }),
       fetch(`${appUrl}/v1/usage?days=7`, { headers: { cookie: adminCookie } }),
-      fetch(`${appUrl}/api/admin/settings`, { headers: { 'x-api-key': keyA.secretKey } }),
+      fetch(`${appUrl}${ADMIN_API_PREFIX}/settings`, { headers: { 'x-api-key': keyA.secretKey } }),
     ]);
     assert.equal(adminOnMe.status, 401);
     assert.equal(adminOnUsage.status, 401);
@@ -885,23 +885,34 @@ describe('API Gateway + Admin CRM integration', () => {
     assert.ok(!healthKeys.includes('dbError'));
   });
 
-  it('15. MPA pages are distinct HTML documents with server-side auth', async () => {
-    const loginRes = await fetch(`${appUrl}/login`);
+  it('15. MPA pages live under the quirky base with server-side auth; generic paths 404', async () => {
+    const loginRes = await fetch(`${appUrl}${ADMIN_BASE_PATH}/login`);
     assert.equal(loginRes.status, 200);
     const loginHtml = await loginRes.text();
     assert.ok(loginHtml.includes('data-page="login"'));
     assert.ok(loginHtml.includes('<div id="root">'));
 
-    const rootRes = await fetch(`${appUrl}/`, { redirect: 'manual' });
-    assert.equal(rootRes.status, 302);
-    assert.equal(rootRes.headers.get('location'), '/overview');
+    // Root and old generic page/API paths are not served
+    for (const hidden of ['/', '/overview', '/keys', '/logs', '/settings', '/login']) {
+      const res = await fetch(`${appUrl}${hidden}`, { redirect: 'manual' });
+      assert.equal(res.status, 404, `${hidden} should not be served`);
+    }
+    const oldApi = await fetch(`${appUrl}/api/admin/auth/me`);
+    assert.equal(oldApi.status, 404);
 
-    const unauthenticated = await fetch(`${appUrl}/overview`, { redirect: 'manual' });
+    const unauthenticated = await fetch(`${appUrl}${ADMIN_BASE_PATH}/overview`, {
+      redirect: 'manual',
+    });
     assert.equal(unauthenticated.status, 302);
-    assert.ok((unauthenticated.headers.get('location') ?? '').startsWith('/login'));
+    assert.ok(
+      (unauthenticated.headers.get('location') ?? '').startsWith(`${ADMIN_BASE_PATH}/login`),
+    );
+
+    const newApi = await fetch(`${appUrl}${ADMIN_API_PREFIX}/auth/me`);
+    assert.equal(newApi.status, 401);
 
     for (const page of ['overview', 'keys', 'logs', 'settings']) {
-      const res = await fetch(`${appUrl}/${page}`, {
+      const res = await fetch(`${appUrl}${ADMIN_BASE_PATH}/${page}`, {
         headers: { cookie: adminCookie },
         redirect: 'manual',
       });

@@ -1,5 +1,6 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { ADMIN_API_PREFIX, ADMIN_BASE_PATH } from '@chatbot/shared';
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
@@ -10,12 +11,11 @@ const mpaCleanUrls: Plugin = {
   name: 'mpa-clean-urls',
   configureServer(server) {
     const pages: Record<string, string> = {
-      '/': '/overview.html',
-      '/overview': '/overview.html',
-      '/keys': '/keys.html',
-      '/logs': '/logs.html',
-      '/settings': '/settings.html',
-      '/login': '/login.html',
+      [`${ADMIN_BASE_PATH}/overview`]: '/overview.html',
+      [`${ADMIN_BASE_PATH}/keys`]: '/keys.html',
+      [`${ADMIN_BASE_PATH}/logs`]: '/logs.html',
+      [`${ADMIN_BASE_PATH}/settings`]: '/settings.html',
+      [`${ADMIN_BASE_PATH}/login`]: '/login.html',
     };
     server.middlewares.use((req, _res, next) => {
       if (req.url) {
@@ -35,7 +35,7 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
-      '/api': {
+      [ADMIN_API_PREFIX]: {
         target: 'http://127.0.0.1:3000',
         changeOrigin: false,
       },
