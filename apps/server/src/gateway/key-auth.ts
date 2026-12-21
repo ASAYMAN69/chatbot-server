@@ -39,30 +39,66 @@ export function anthropicError(type: string, message: string): AnthropicErrorBod
   };
 }
 
-interface CachedKeyEntry {
-  key: AuthenticatedApiKey | null;
+interface CachedValidEntry {
+  key: AuthenticatedApiKey;
   expiresAt: number;
 }
 
-const CACHE_TTL_MS = 30_000;
-const MAX_CACHE_ENTRIES = 2000;
-const keyCache = new Map<string, CachedKeyEntry>();
+const VALID_TTL_MS = 30_000;
+const INVALID_TTL_MS = 5_000;
+const MAX_VALID_ENTRIES = 500;
+const MAX_INVALID_ENTRIES = 256;
+const PRUNE_INTERVAL_MS = 60_000;
 
-function cacheSet(keyHash: string, key: AuthenticatedApiKey | null): void {
-  if (keyCache.size >= MAX_CACHE_ENTRIES && !keyCache.has(keyHash)) {
-    const oldest = keyCache.keys().next().value;
-    if (oldest !== undefined) {
-      keyCache.delete(oldest);
+const validKeyCache = new Map<string, CachedValidEntry>();
+const invalidKeyCache = new Map<string, number>();
+
+const keyPruneTimer = setInterval(() => {
+  const now = Date.now();
+  for (const [hash, entry] of validKeyCache) {
+    if (entry.expiresAt <= now) {
+      validKeyCache.delete(hash);
     }
   }
-  keyCache.set(keyHash, { key, expiresAt: Date.now() + CACHE_TTL_MS });
+  for (const [hash, expiresAt] of invalidKeyCache) {
+    if (expiresAt <= now) {
+      invalidKeyCache.delete(hash);
+    }
+  }
+}, PRUNE_INTERVAL_MS);
+keyPruneTimer.unref();
+
+function cacheSet(keyHash: string, key: AuthenticatedApiKey | null): void {
+  const now = Date.now();
+  if (key === null) {
+    validKeyCache.delete(keyHash);
+    if (invalidKeyCache.size >= MAX_INVALID_ENTRIES && !invalidKeyCache.has(keyHash)) {
+      const oldest = invalidKeyCache.keys().next().value;
+      if (oldest !== undefined) {
+        invalidKeyCache.delete(oldest);
+      }
+    }
+    invalidKeyCache.set(keyHash, now + INVALID_TTL_MS);
+    return;
+  }
+
+  invalidKeyCache.delete(keyHash);
+  if (validKeyCache.size >= MAX_VALID_ENTRIES && !validKeyCache.has(keyHash)) {
+    const oldest = validKeyCache.keys().next().value;
+    if (oldest !== undefined) {
+      validKeyCache.delete(oldest);
+    }
+  }
+  validKeyCache.set(keyHash, { key, expiresAt: now + VALID_TTL_MS });
 }
 
 export function invalidateKeyCache(keyHash?: string): void {
   if (keyHash) {
-    keyCache.delete(keyHash);
+    validKeyCache.delete(keyHash);
+    invalidKeyCache.delete(keyHash);
   } else {
-    keyCache.clear();
+    validKeyCache.clear();
+    invalidKeyCache.clear();
   }
 }
 
@@ -117,12 +153,18 @@ export async function resolveApiKey(rawKey: string | null): Promise<ResolveKeyRe
   const now = Date.now();
   let key: AuthenticatedApiKey | null | undefined;
 
-  const cached = keyCache.get(keyHash);
-  if (cached && cached.expiresAt > now) {
-    key = cached.key;
+  const cachedValid = validKeyCache.get(keyHash);
+  const cachedInvalidExpiry = invalidKeyCache.get(keyHash);
+  if (cachedValid && cachedValid.expiresAt > now) {
+    key = cachedValid.key;
+  } else if (cachedInvalidExpiry !== undefined && cachedInvalidExpiry > now) {
+    key = null;
   } else {
-    if (cached) {
-      keyCache.delete(keyHash);
+    if (cachedValid) {
+      validKeyCache.delete(keyHash);
+    }
+    if (cachedInvalidExpiry !== undefined) {
+      invalidKeyCache.delete(keyHash);
     }
     const res = await query<ApiKeyDbRow>(
       `SELECT id, name, customer_name, key_hash, status, rpm_limit,

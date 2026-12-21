@@ -38,6 +38,8 @@ const EnvSchema = z.object({
   PGPASSWORD: z.string().min(1),
   PGSSLMODE: z.string().trim().default('require'),
   PGCHANNELBINDING: z.string().trim().optional(),
+  PG_POOL_MAX: z.coerce.number().int().min(1).max(50).default(5),
+  BODY_LIMIT_BYTES: z.coerce.number().int().min(65536).max(20_971_520).default(2 * 1024 * 1024),
 });
 
 const parsed = EnvSchema.safeParse(process.env);
@@ -67,6 +69,8 @@ export interface AppConfig {
   pgPassword: string;
   pgSslMode: string;
   pgChannelBinding: string | undefined;
+  pgPoolMax: number;
+  bodyLimitBytes: number;
 }
 
 export const config: AppConfig = {
@@ -86,4 +90,6 @@ export const config: AppConfig = {
   pgPassword: env.PGPASSWORD,
   pgSslMode: env.PGSSLMODE,
   pgChannelBinding: env.PGCHANNELBINDING,
+  pgPoolMax: env.PG_POOL_MAX,
+  bodyLimitBytes: env.BODY_LIMIT_BYTES,
 };

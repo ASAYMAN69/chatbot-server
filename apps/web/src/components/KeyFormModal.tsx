@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { AlertCircle, Loader2, X } from 'lucide-react';
+import { AlertCircle, ChevronDown, ChevronRight, Loader2, X } from 'lucide-react';
 import type {
   ApiKeyCreateResponse,
   ApiKeyDetail,
@@ -8,6 +8,7 @@ import type {
   UpdateApiKeyInput,
 } from '@chatbot/shared';
 import { api, ApiError } from '../api/client';
+import { cn } from '../utils/format';
 import { useToast } from './Toast';
 
 interface KeyFormModalProps {
@@ -33,6 +34,13 @@ function parseOptionalInt(raw: string): number | null {
   return num;
 }
 
+const RPM_PRESETS: Array<{ label: string; value: string }> = [
+  { label: 'Unlimited', value: '' },
+  { label: '30 / min', value: '30' },
+  { label: '60 / min', value: '60' },
+  { label: '120 / min', value: '120' },
+];
+
 const inputCls =
   'w-full rounded-md border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-zinc-100 placeholder-zinc-600 transition-colors focus:border-zinc-600 focus:outline-none';
 const labelCls = 'mb-1.5 block text-[11px] font-medium text-zinc-300';
@@ -46,10 +54,16 @@ export function KeyFormModal({
 }: KeyFormModalProps) {
   const toast = useToast();
 
+  // Essential fields
   const [name, setName] = useState(initialKey?.name ?? '');
   const [customerName, setCustomerName] = useState(initialKey?.customerName ?? '');
+  const [rpmLimit, setRpmLimit] = useState(
+    mode === 'create' ? '60' : (initialKey?.rpmLimit?.toString() ?? '')
+  );
   const [status, setStatus] = useState<ApiKeyStatus>(initialKey?.status ?? 'live');
-  const [rpmLimit, setRpmLimit] = useState(initialKey?.rpmLimit?.toString() ?? '');
+
+  // Advanced fields
+  const [advancedOpen, setAdvancedOpen] = useState(false);
   const [dailyRequestLimit, setDailyRequestLimit] = useState(
     initialKey?.dailyRequestLimit?.toString() ?? ''
   );
@@ -77,6 +91,20 @@ export function KeyFormModal({
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const configuredAdvancedCount = [
+    dailyRequestLimit.trim(),
+    dailyTokenLimit.trim(),
+    monthlyTokenLimit.trim(),
+    maxTokensPerRequest.trim(),
+    allowedModelsText.trim(),
+    allowedOriginsText.trim(),
+    defaultModel.trim(),
+    systemPrompt.trim(),
+    enforceSystemPrompt ? '1' : '',
+    notes.trim(),
+    mode === 'create' && status !== 'live' ? status : '',
+  ].filter(Boolean).length;
 
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
@@ -111,6 +139,9 @@ export function KeyFormModal({
 
     if (invalidLimit) {
       setError(`${invalidLimit[0]} must be a positive whole number or blank for unlimited.`);
+      if (invalidLimit[0] !== 'RPM Limit') {
+        setAdvancedOpen(true);
+      }
       return;
     }
 
@@ -177,7 +208,10 @@ export function KeyFormModal({
         role="dialog"
         aria-modal="true"
         aria-label={mode === 'create' ? 'Create API Key' : 'Edit API Key'}
-        className="animate-scale-in relative z-10 flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-zinc-800 bg-[#111114] shadow-2xl"
+        className={cn(
+          'animate-scale-in relative z-10 flex max-h-[90vh] w-full flex-col overflow-hidden rounded-xl border border-zinc-800 bg-[#111114] shadow-2xl transition-[max-width] duration-200',
+          advancedOpen ? 'max-w-2xl' : 'max-w-lg'
+        )}
       >
         <div className="flex items-center justify-between border-b border-zinc-800 px-5 py-4">
           <div>
@@ -186,7 +220,7 @@ export function KeyFormModal({
             </h2>
             <p className="mt-0.5 text-[11px] text-zinc-500">
               {mode === 'create'
-                ? 'Configure rate limits, model access, and system prompt policy for this tenant.'
+                ? 'Name your key and pick a rate limit. Everything else has safe defaults.'
                 : `Prefix ${initialKey?.keyPrefix}… — changes take effect immediately.`}
             </p>
           </div>
@@ -201,7 +235,7 @@ export function KeyFormModal({
         </div>
 
         <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
-          <div className="flex-1 space-y-5 overflow-y-auto px-5 py-4">
+          <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
             {error && (
               <div className="flex items-start gap-2 rounded-md border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">
                 <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rose-400" />
@@ -209,28 +243,34 @@ export function KeyFormModal({
               </div>
             )}
 
-            <section className="space-y-3">
-              <h3 className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
-                Identity & Status
-              </h3>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                <div className="sm:col-span-1">
-                  <label htmlFor="key-name" className={labelCls}>
-                    Key Name <span className="text-rose-400">*</span>
-                  </label>
-                  <input
-                    id="key-name"
-                    type="text"
-                    required
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder="Acme Support Bot"
-                    className={inputCls}
-                  />
-                </div>
-                <div className="sm:col-span-1">
+            {/* Essentials */}
+            <section className="space-y-3.5">
+              <div>
+                <label htmlFor="key-name" className={labelCls}>
+                  Key Name <span className="text-rose-400">*</span>
+                </label>
+                <input
+                  id="key-name"
+                  type="text"
+                  required
+                  autoFocus
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="Acme Support Bot"
+                  className={inputCls}
+                />
+              </div>
+
+              <div
+                className={cn(
+                  'grid grid-cols-1 gap-3',
+                  mode === 'edit' ? 'sm:grid-cols-2' : 'sm:grid-cols-1'
+                )}
+              >
+                <div>
                   <label htmlFor="customer-name" className={labelCls}>
-                    Customer Name
+                    Customer / Client{' '}
+                    <span className="font-normal text-zinc-500">(optional)</span>
                   </label>
                   <input
                     id="customer-name"
@@ -241,36 +281,49 @@ export function KeyFormModal({
                     className={inputCls}
                   />
                 </div>
-                <div className="sm:col-span-1">
-                  <label htmlFor="key-status" className={labelCls}>
-                    Status
-                  </label>
-                  <select
-                    id="key-status"
-                    value={status}
-                    onChange={(e) => setStatus(e.target.value as ApiKeyStatus)}
-                    className={inputCls}
-                  >
-                    <option value="live">Live</option>
-                    <option value="paused">Paused</option>
-                    <option value="revoked">Revoked</option>
-                  </select>
-                </div>
-              </div>
-            </section>
 
-            <section className="space-y-3 border-t border-zinc-800/80 pt-4">
-              <div className="flex items-center justify-between">
-                <h3 className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
-                  Rate & Token Limits
-                </h3>
-                <span className="text-[10px] text-zinc-500">Leave blank for unlimited</span>
+                {mode === 'edit' && (
+                  <div>
+                    <label htmlFor="key-status" className={labelCls}>
+                      Status
+                    </label>
+                    <select
+                      id="key-status"
+                      value={status}
+                      onChange={(e) => setStatus(e.target.value as ApiKeyStatus)}
+                      className={inputCls}
+                    >
+                      <option value="live">Live</option>
+                      <option value="paused">Paused</option>
+                      <option value="revoked">Revoked</option>
+                    </select>
+                  </div>
+                )}
               </div>
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                <div>
-                  <label htmlFor="rpm-limit" className={labelCls}>
-                    RPM Limit
-                  </label>
+
+              <div>
+                <label htmlFor="rpm-limit" className={labelCls}>
+                  Rate Limit (requests / min)
+                </label>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {RPM_PRESETS.map((preset) => {
+                    const active = rpmLimit.trim() === preset.value;
+                    return (
+                      <button
+                        key={preset.label}
+                        type="button"
+                        onClick={() => setRpmLimit(preset.value)}
+                        className={cn(
+                          'rounded-md border px-2.5 py-1.5 text-[11px] font-medium transition-colors',
+                          active
+                            ? 'border-zinc-500 bg-zinc-800 text-zinc-100'
+                            : 'border-zinc-800 bg-zinc-950 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200'
+                        )}
+                      >
+                        {preset.label}
+                      </button>
+                    );
+                  })}
                   <input
                     id="rpm-limit"
                     type="number"
@@ -278,158 +331,225 @@ export function KeyFormModal({
                     step="1"
                     value={rpmLimit}
                     onChange={(e) => setRpmLimit(e.target.value)}
-                    placeholder="60"
-                    className={`${inputCls} font-mono-num`}
-                  />
-                </div>
-                <div>
-                  <label htmlFor="daily-req-limit" className={labelCls}>
-                    Daily Request Limit
-                  </label>
-                  <input
-                    id="daily-req-limit"
-                    type="number"
-                    min="1"
-                    step="1"
-                    value={dailyRequestLimit}
-                    onChange={(e) => setDailyRequestLimit(e.target.value)}
-                    placeholder="5000"
-                    className={`${inputCls} font-mono-num`}
-                  />
-                </div>
-                <div>
-                  <label htmlFor="daily-tok-limit" className={labelCls}>
-                    Daily Token Limit
-                  </label>
-                  <input
-                    id="daily-tok-limit"
-                    type="number"
-                    min="1"
-                    step="1"
-                    value={dailyTokenLimit}
-                    onChange={(e) => setDailyTokenLimit(e.target.value)}
-                    placeholder="1000000"
-                    className={`${inputCls} font-mono-num`}
-                  />
-                </div>
-                <div>
-                  <label htmlFor="monthly-tok-limit" className={labelCls}>
-                    Monthly Token Limit
-                  </label>
-                  <input
-                    id="monthly-tok-limit"
-                    type="number"
-                    min="1"
-                    step="1"
-                    value={monthlyTokenLimit}
-                    onChange={(e) => setMonthlyTokenLimit(e.target.value)}
-                    placeholder="20000000"
-                    className={`${inputCls} font-mono-num`}
-                  />
-                </div>
-                <div>
-                  <label htmlFor="max-tok-req" className={labelCls}>
-                    Max Tokens / Request
-                  </label>
-                  <input
-                    id="max-tok-req"
-                    type="number"
-                    min="1"
-                    step="1"
-                    value={maxTokensPerRequest}
-                    onChange={(e) => setMaxTokensPerRequest(e.target.value)}
-                    placeholder="4096"
-                    className={`${inputCls} font-mono-num`}
-                  />
-                </div>
-                <div>
-                  <label htmlFor="default-model" className={labelCls}>
-                    Default Model
-                  </label>
-                  <input
-                    id="default-model"
-                    type="text"
-                    value={defaultModel}
-                    onChange={(e) => setDefaultModel(e.target.value)}
-                    placeholder="claude-sonnet-4-20250514"
-                    className={`${inputCls} font-mono`}
+                    placeholder="Custom"
+                    aria-label="Custom RPM limit"
+                    className="font-mono-num w-24 rounded-md border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 text-[11px] text-zinc-100 placeholder-zinc-600 focus:border-zinc-600 focus:outline-none"
                   />
                 </div>
               </div>
             </section>
 
-            <section className="space-y-3 border-t border-zinc-800/80 pt-4">
-              <h3 className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
-                Access Controls
-              </h3>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div>
-                  <label htmlFor="allowed-models" className={labelCls}>
-                    Allowed Models
-                  </label>
-                  <textarea
-                    id="allowed-models"
-                    rows={2}
-                    value={allowedModelsText}
-                    onChange={(e) => setAllowedModelsText(e.target.value)}
-                    placeholder="Comma or newline separated (blank = all)"
-                    className={`${inputCls} font-mono resize-none`}
-                  />
-                </div>
-                <div>
-                  <label htmlFor="allowed-origins" className={labelCls}>
-                    Allowed Origins
-                  </label>
-                  <textarea
-                    id="allowed-origins"
-                    rows={2}
-                    value={allowedOriginsText}
-                    onChange={(e) => setAllowedOriginsText(e.target.value)}
-                    placeholder="https://app.example.com (blank = any)"
-                    className={`${inputCls} font-mono resize-none`}
-                  />
-                </div>
-              </div>
-            </section>
+            {/* Collapsible Advanced Settings */}
+            <div className="rounded-lg border border-zinc-800/90 bg-zinc-950/40">
+              <button
+                type="button"
+                onClick={() => setAdvancedOpen((open) => !open)}
+                aria-expanded={advancedOpen}
+                className="flex w-full items-center justify-between px-3.5 py-2.5 text-left transition-colors hover:bg-zinc-900/50"
+              >
+                <span className="flex items-center gap-2 text-xs font-medium text-zinc-300">
+                  {advancedOpen ? (
+                    <ChevronDown className="h-3.5 w-3.5 text-zinc-500" />
+                  ) : (
+                    <ChevronRight className="h-3.5 w-3.5 text-zinc-500" />
+                  )}
+                  Advanced settings
+                </span>
+                <span className="text-[10px] text-zinc-500">
+                  {configuredAdvancedCount > 0 ? (
+                    <span className="rounded-full border border-zinc-700 bg-zinc-900 px-2 py-0.5 text-zinc-300">
+                      {configuredAdvancedCount} configured
+                    </span>
+                  ) : (
+                    'Quotas, models, origins, prompt'
+                  )}
+                </span>
+              </button>
 
-            <section className="space-y-3 border-t border-zinc-800/80 pt-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
-                  System Prompt Policy
-                </h3>
-                <label className="inline-flex cursor-pointer items-center gap-2 text-[11px] text-zinc-300">
-                  <input
-                    type="checkbox"
-                    checked={enforceSystemPrompt}
-                    onChange={(e) => setEnforceSystemPrompt(e.target.checked)}
-                    className="h-3.5 w-3.5 rounded border-zinc-700 bg-zinc-950 accent-zinc-100"
-                  />
-                  <span>Enforce system prompt (override caller prompt)</span>
-                </label>
-              </div>
-              <textarea
-                id="system-prompt"
-                rows={4}
-                value={systemPrompt}
-                onChange={(e) => setSystemPrompt(e.target.value)}
-                placeholder="Optional server-side system prompt applied to requests using this key..."
-                className={`${inputCls} font-mono resize-y`}
-              />
-            </section>
+              {advancedOpen && (
+                <div className="space-y-4 border-t border-zinc-800/80 px-3.5 py-4">
+                  {/* Quotas & Token Caps */}
+                  <section className="space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <h3 className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+                        Quotas & Token Caps
+                      </h3>
+                      <span className="text-[10px] text-zinc-500">Blank = unlimited</span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                      <div>
+                        <label htmlFor="daily-req-limit" className={labelCls}>
+                          Daily Requests
+                        </label>
+                        <input
+                          id="daily-req-limit"
+                          type="number"
+                          min="1"
+                          step="1"
+                          value={dailyRequestLimit}
+                          onChange={(e) => setDailyRequestLimit(e.target.value)}
+                          placeholder="5000"
+                          className={`${inputCls} font-mono-num`}
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor="daily-tok-limit" className={labelCls}>
+                          Daily Tokens
+                        </label>
+                        <input
+                          id="daily-tok-limit"
+                          type="number"
+                          min="1"
+                          step="1"
+                          value={dailyTokenLimit}
+                          onChange={(e) => setDailyTokenLimit(e.target.value)}
+                          placeholder="1000000"
+                          className={`${inputCls} font-mono-num`}
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor="monthly-tok-limit" className={labelCls}>
+                          Monthly Tokens
+                        </label>
+                        <input
+                          id="monthly-tok-limit"
+                          type="number"
+                          min="1"
+                          step="1"
+                          value={monthlyTokenLimit}
+                          onChange={(e) => setMonthlyTokenLimit(e.target.value)}
+                          placeholder="20000000"
+                          className={`${inputCls} font-mono-num`}
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor="max-tok-req" className={labelCls}>
+                          Max Tok / Req
+                        </label>
+                        <input
+                          id="max-tok-req"
+                          type="number"
+                          min="1"
+                          step="1"
+                          value={maxTokensPerRequest}
+                          onChange={(e) => setMaxTokensPerRequest(e.target.value)}
+                          placeholder="4096"
+                          className={`${inputCls} font-mono-num`}
+                        />
+                      </div>
+                    </div>
+                  </section>
 
-            <section className="space-y-2 border-t border-zinc-800/80 pt-4">
-              <label htmlFor="key-notes" className={labelCls}>
-                Internal Notes
-              </label>
-              <textarea
-                id="key-notes"
-                rows={2}
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-                placeholder="Contract details, contact email, escalation notes..."
-                className={`${inputCls} resize-y`}
-              />
-            </section>
+                  {/* Models & Origins */}
+                  <section className="space-y-2.5 border-t border-zinc-800/70 pt-3.5">
+                    <h3 className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+                      Models & Origins
+                    </h3>
+                    <div>
+                      <label htmlFor="default-model" className={labelCls}>
+                        Default Model
+                      </label>
+                      <input
+                        id="default-model"
+                        type="text"
+                        value={defaultModel}
+                        onChange={(e) => setDefaultModel(e.target.value)}
+                        placeholder="claude-sonnet-4-5"
+                        className={`${inputCls} font-mono`}
+                      />
+                    </div>
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <div>
+                        <label htmlFor="allowed-models" className={labelCls}>
+                          Allowed Models
+                        </label>
+                        <textarea
+                          id="allowed-models"
+                          rows={2}
+                          value={allowedModelsText}
+                          onChange={(e) => setAllowedModelsText(e.target.value)}
+                          placeholder="Comma or newline separated (blank = all)"
+                          className={`${inputCls} font-mono resize-none`}
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor="allowed-origins" className={labelCls}>
+                          Allowed Origins
+                        </label>
+                        <textarea
+                          id="allowed-origins"
+                          rows={2}
+                          value={allowedOriginsText}
+                          onChange={(e) => setAllowedOriginsText(e.target.value)}
+                          placeholder="https://app.example.com (blank = any)"
+                          className={`${inputCls} font-mono resize-none`}
+                        />
+                      </div>
+                    </div>
+                  </section>
+
+                  {/* System Prompt Policy */}
+                  <section className="space-y-2.5 border-t border-zinc-800/70 pt-3.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h3 className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+                        System Prompt Policy
+                      </h3>
+                      <label className="inline-flex cursor-pointer items-center gap-2 text-[11px] text-zinc-300">
+                        <input
+                          type="checkbox"
+                          checked={enforceSystemPrompt}
+                          onChange={(e) => setEnforceSystemPrompt(e.target.checked)}
+                          className="h-3.5 w-3.5 rounded border-zinc-700 bg-zinc-950 accent-zinc-100"
+                        />
+                        <span>Enforce (override/prepend caller prompt)</span>
+                      </label>
+                    </div>
+                    <textarea
+                      id="system-prompt"
+                      rows={3}
+                      value={systemPrompt}
+                      onChange={(e) => setSystemPrompt(e.target.value)}
+                      placeholder="Optional server-side system prompt applied to requests using this key..."
+                      className={`${inputCls} font-mono resize-y`}
+                    />
+                  </section>
+
+                  {/* Initial status (create mode) & Notes */}
+                  <section className="grid grid-cols-1 gap-3 border-t border-zinc-800/70 pt-3.5 sm:grid-cols-3">
+                    {mode === 'create' && (
+                      <div className="sm:col-span-1">
+                        <label htmlFor="key-status-create" className={labelCls}>
+                          Initial Status
+                        </label>
+                        <select
+                          id="key-status-create"
+                          value={status}
+                          onChange={(e) => setStatus(e.target.value as ApiKeyStatus)}
+                          className={inputCls}
+                        >
+                          <option value="live">Live (default)</option>
+                          <option value="paused">Paused</option>
+                          <option value="revoked">Revoked</option>
+                        </select>
+                      </div>
+                    )}
+                    <div className={mode === 'create' ? 'sm:col-span-2' : 'sm:col-span-3'}>
+                      <label htmlFor="key-notes" className={labelCls}>
+                        Internal Notes
+                      </label>
+                      <textarea
+                        id="key-notes"
+                        rows={2}
+                        value={notes}
+                        onChange={(e) => setNotes(e.target.value)}
+                        placeholder="Contract details, contact email, notes..."
+                        className={`${inputCls} resize-y`}
+                      />
+                    </div>
+                  </section>
+                </div>
+              )}
+            </div>
           </div>
 
           <div className="flex items-center justify-end gap-2 border-t border-zinc-800 bg-zinc-950/60 px-5 py-3">

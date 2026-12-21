@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "build": "pnpm --filter @chatbot/shared build && pnpm --filter @chatbot/web build && pnpm --filter @chatbot/server build",
-    "start": "node apps/server/dist/index.js",
+    "start": "node --max-old-space-size=256 --dns-result-order=ipv4first --no-network-family-autoselection apps/server/dist/index.js",
     "dev": "pnpm --filter @chatbot/server dev",
     "dev:web": "pnpm --filter @chatbot/web dev",
     "db:migrate": "pnpm --filter @chatbot/server db:migrate",

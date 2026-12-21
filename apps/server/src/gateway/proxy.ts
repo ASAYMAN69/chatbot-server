@@ -315,6 +315,9 @@ export async function proxyAnthropicMessages(params: ProxyAnthropicParams): Prom
   reply.raw.off('close', handleDisconnect);
   reply.raw.on('close', onClose);
 
+  const MAX_SSE_BUFFER_CHARS = 256 * 1024;
+  const MAX_ASSEMBLED_TEXT_CHARS = 256 * 1024;
+
   let messageId = '';
   let resolvedModel = requestedModel;
   let inputTokens = 0;
@@ -322,6 +325,7 @@ export async function proxyAnthropicMessages(params: ProxyAnthropicParams): Prom
   let stopReason: string | null = null;
   let streamErrorMessage: string | null = null;
   let assembledText = '';
+  let textTruncated = false;
   let sseBuffer = '';
   const decoder = new TextDecoder();
 
@@ -375,8 +379,16 @@ export async function proxyAnthropicMessages(params: ProxyAnthropicParams): Prom
       typeof eventData.delta === 'object'
     ) {
       const delta = eventData.delta as Record<string, unknown>;
-      if (delta.type === 'text_delta' && typeof delta.text === 'string') {
-        assembledText += delta.text;
+      if (delta.type === 'text_delta' && typeof delta.text === 'string' && !textTruncated) {
+        const remaining = MAX_ASSEMBLED_TEXT_CHARS - assembledText.length;
+        if (remaining <= 0) {
+          textTruncated = true;
+        } else if (delta.text.length <= remaining) {
+          assembledText += delta.text;
+        } else {
+          assembledText += delta.text.slice(0, remaining);
+          textTruncated = true;
+        }
       }
     } else if (eventType === 'message_delta') {
       if (eventData.delta && typeof eventData.delta === 'object') {
@@ -420,6 +432,13 @@ export async function proxyAnthropicMessages(params: ProxyAnthropicParams): Prom
         for (const ev of events) {
           processSseEvent(ev);
         }
+        if (sseBuffer.length > MAX_SSE_BUFFER_CHARS) {
+          const lastNewline = sseBuffer.lastIndexOf('\n');
+          sseBuffer =
+            lastNewline >= 0
+              ? sseBuffer.slice(lastNewline + 1)
+              : sseBuffer.slice(-MAX_SSE_BUFFER_CHARS);
+        }
       }
     }
 
@@ -455,6 +474,7 @@ export async function proxyAnthropicMessages(params: ProxyAnthropicParams): Prom
         input_tokens: inputTokens,
         output_tokens: outputTokens,
       },
+      ...(textTruncated ? { _truncated: true } : {}),
       ...(streamErrorMessage ? { error: { type: 'api_error', message: streamErrorMessage } } : {}),
     };
 
