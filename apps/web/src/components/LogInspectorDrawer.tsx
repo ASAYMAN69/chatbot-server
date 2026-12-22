@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Check,
@@ -18,6 +18,7 @@ import {
 import { HttpStatusPill } from './StatusBadge';
 import { JsonBlock } from './JsonBlock';
 import { useToast } from './Toast';
+import { useOriginAware } from '../utils/motion';
 
 function contentToText(content: unknown): string {
   if (typeof content === 'string') return content;
@@ -143,6 +144,8 @@ export function LogInspectorDrawer({
   const [copiedId, setCopiedId] = useState(false);
 
   const isOpen = Boolean(logId);
+  const drawerRef = useRef<HTMLElement>(null);
+  useOriginAware(drawerRef, isOpen);
 
   useEffect(() => {
     if (!logId) {
@@ -226,10 +229,11 @@ export function LogInspectorDrawer({
         onClick={onClose}
       />
       <aside
+        ref={drawerRef}
         role="dialog"
         aria-modal="true"
         aria-label="Request Log Inspector"
-        className="animate-slide-in-right relative z-10 flex h-full w-full max-w-2xl flex-col border-l border-zinc-800 bg-[#0d0d10] shadow-2xl"
+        className="origin-aware animate-slide-in-right relative z-10 flex h-full w-full max-w-2xl flex-col border-l border-zinc-800 bg-[#0d0d10] shadow-2xl"
       >
         <div className="flex items-start justify-between gap-3 border-b border-zinc-800 px-5 py-4">
           <div className="min-w-0 flex-1">
@@ -360,7 +364,7 @@ export function LogInspectorDrawer({
               ))}
             </div>
 
-            <div className="min-h-0 flex-1 overflow-y-auto p-5">
+            <div key={tab} className="min-h-0 flex-1 overflow-y-auto p-5 animate-tab-in">
               {tab === 'transcript' && (
                 <div className="space-y-4">
                   <section>

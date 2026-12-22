@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { after, before, describe, it } from 'node:test';
 import { ADMIN_API_PREFIX, ADMIN_BASE_PATH, APP_VERSION, REQUIRED_SCHEMA_VERSION } from '@chatbot/shared';
 import type { FastifyInstance } from 'fastify';
+import WebSocket from 'ws';
 import { buildApp } from '../src/app.js';
 import { ensureAdminUser } from '../src/auth/bootstrap.js';
 import {
@@ -18,6 +19,7 @@ import { verifyStaticEncryptionKey } from '../src/auth/encryption-guard.js';
 import { config } from '../src/config.js';
 import { runMigrations } from '../src/db/migrate.js';
 import { closePool, query } from '../src/db/pool.js';
+import { REALTIME_WS_PATH } from '../src/realtime.js';
 import {
   checkDatabaseHealth,
   checkUpstreamGatewayHealth,
@@ -924,5 +926,98 @@ describe('API Gateway + Admin CRM integration', () => {
       );
       assert.ok(html.includes('<div id="root">'));
     }
+  });
+
+  it('16. realtime WebSocket authenticates and pushes key/request updates', async () => {
+    const wsUrl = `${appUrl.replace(/^http/, 'ws')}${REALTIME_WS_PATH}`;
+    const ws = new WebSocket(wsUrl, { headers: { cookie: adminCookie } });
+    const received: string[] = [];
+    const waiters: Array<{ type: string; resolve: () => void }> = [];
+
+    const waitFor = (type: string, timeoutMs = 5000) =>
+      new Promise<void>((resolve, reject) => {
+        if (received.includes(type)) {
+          resolve();
+          return;
+        }
+        const entry: { type: string; resolve: () => void } = { type, resolve: () => {} };
+        const timer = setTimeout(() => {
+          const idx = waiters.indexOf(entry);
+          if (idx >= 0) waiters.splice(idx, 1);
+          reject(new Error(`Timed out waiting for WebSocket event "${type}"`));
+        }, timeoutMs);
+        entry.resolve = () => {
+          clearTimeout(timer);
+          resolve();
+        };
+        waiters.push(entry);
+      });
+
+    ws.on('message', (raw) => {
+      try {
+        const parsed = JSON.parse(raw.toString()) as { type?: string };
+        if (!parsed.type) return;
+        received.push(parsed.type);
+        for (const waiter of [...waiters]) {
+          if (waiter.type === parsed.type) {
+            waiters.splice(waiters.indexOf(waiter), 1);
+            waiter.resolve();
+          }
+        }
+      } catch {
+        // Ignore malformed frames
+      }
+    });
+
+    await new Promise<void>((resolve, reject) => {
+      ws.once('open', () => resolve());
+      ws.once('error', reject);
+    });
+    await waitFor('connected');
+
+    const createRes = await fetch(`${appUrl}${ADMIN_API_PREFIX}/keys`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', cookie: adminCookie },
+      body: JSON.stringify({
+        name: `${testTag}-realtime`,
+        inputCostPerToken: 0.00001,
+        outputCostPerToken: 0.00002,
+      }),
+    });
+    assert.equal(createRes.status, 201);
+    const created = (await createRes.json()) as { key: { id: string }; secretKey: string };
+    createdKeyIds.push(created.key.id);
+    await waitFor('keys_updated');
+
+    const chatRes = await fetch(`${appUrl}/v1/chat`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-api-key': created.secretKey },
+      body: JSON.stringify({ message: 'Realtime socket test' }),
+    });
+    assert.equal(chatRes.status, 200);
+    const chat = (await chatRes.json()) as { request_id: string };
+    createdRequestIds.push(chat.request_id);
+    await waitFor('requests_updated');
+
+    ws.terminate();
+
+    const unauth = new WebSocket(wsUrl);
+    const outcome = await new Promise<string>((resolve) => {
+      unauth.once('open', () => {
+        unauth.close();
+        resolve('open');
+      });
+      unauth.once('unexpected-response', (_req, res) => {
+        res.resume();
+        resolve(`status:${res.statusCode}`);
+      });
+      unauth.once('error', () => resolve('error'));
+    });
+    assert.notEqual(outcome, 'open');
+    assert.ok(
+      outcome === 'error' || outcome.startsWith('status:401'),
+      `unexpected auth result: ${outcome}`,
+    );
+    unauth.terminate();
   });
 });

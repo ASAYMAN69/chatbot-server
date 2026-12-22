@@ -8,6 +8,7 @@ interface ToastItem {
   id: number;
   message: string;
   variant: ToastVariant;
+  leaving?: boolean;
 }
 
 interface ToastContextValue {
@@ -23,9 +24,19 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const nextIdRef = useRef(1);
 
-  const dismiss = useCallback((id: number) => {
+  const remove = useCallback((id: number) => {
     setToasts((prev) => prev.filter((item) => item.id !== id));
   }, []);
+
+  const dismiss = useCallback(
+    (id: number) => {
+      setToasts((prev) =>
+        prev.map((item) => (item.id === id ? { ...item, leaving: true } : item)),
+      );
+      window.setTimeout(() => remove(id), 170);
+    },
+    [remove],
+  );
 
   const push = useCallback(
     (message: string, variant: ToastVariant = 'info') => {
@@ -35,7 +46,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
         dismiss(id);
       }, 3200);
     },
-    [dismiss]
+    [dismiss],
   );
 
   const value = useMemo<ToastContextValue>(
@@ -45,7 +56,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       error: (message) => push(message, 'error'),
       info: (message) => push(message, 'info'),
     }),
-    [push]
+    [push],
   );
 
   return (
@@ -59,11 +70,12 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
           <div
             key={toast.id}
             role="status"
+            data-leaving={toast.leaving || undefined}
             className={cn(
-              'animate-scale-in pointer-events-auto flex items-start gap-2.5 rounded-lg border px-3 py-2.5 text-xs shadow-xl backdrop-blur-sm',
+              'toast-item pointer-events-auto flex items-start gap-2.5 rounded-lg border px-3 py-2.5 text-xs shadow-xl backdrop-blur-sm',
               toast.variant === 'success' && 'border-emerald-500/30 bg-zinc-950/95 text-emerald-200',
               toast.variant === 'error' && 'border-rose-500/35 bg-zinc-950/95 text-rose-200',
-              toast.variant === 'info' && 'border-zinc-700 bg-zinc-950/95 text-zinc-200'
+              toast.variant === 'info' && 'border-zinc-700 bg-zinc-950/95 text-zinc-200',
             )}
           >
             {toast.variant === 'success' && (

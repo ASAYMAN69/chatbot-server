@@ -1,4 +1,5 @@
 import { pool } from '../db/pool.js';
+import { broadcastRealtime } from '../realtime.js';
 
 const PREVIEW_MAX_LEN = 500;
 const MAX_LOG_PAYLOAD_BYTES = 512 * 1024;
@@ -200,6 +201,7 @@ export async function recordApiRequest(entry: RecordApiRequestInput): Promise<st
       }
 
       await client.query('COMMIT');
+      broadcastRealtime('requests_updated');
       return inserted.rows[0]?.id ?? null;
     } catch (txErr) {
       await client.query('ROLLBACK').catch(() => undefined);

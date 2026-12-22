@@ -10,6 +10,7 @@ import {
   X,
 } from 'lucide-react';
 import { ADMIN_BASE_PATH } from '@chatbot/shared';
+import { useRealtimeStatus } from '../realtime';
 import { cn } from '../utils/format';
 
 export type NavTab = 'overview' | 'keys' | 'logs' | 'settings';
@@ -33,6 +34,7 @@ interface AppShellProps {
 
 export function AppShell({ page, onLogout, children }: AppShellProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const realtimeStatus = useRealtimeStatus();
   const current = NAV_ITEMS.find((n) => n.id === page) ?? NAV_ITEMS[0];
 
   const sidebarContent = (
@@ -122,6 +124,33 @@ export function AppShell({ page, onLogout, children }: AppShellProps) {
           </div>
 
           <div className="flex items-center gap-2 sm:gap-3">
+            <span
+              title={
+                realtimeStatus === 'live'
+                  ? 'Live updates connected'
+                  : realtimeStatus === 'connecting'
+                    ? 'Connecting to live updates…'
+                    : 'Live updates offline — retrying'
+              }
+              aria-label={`Live updates ${realtimeStatus}`}
+              className="inline-flex items-center gap-1.5 rounded-md border border-zinc-800 bg-zinc-900 px-2 py-1 text-[10px] font-medium text-zinc-400"
+            >
+              <span
+                className={cn(
+                  'h-1.5 w-1.5 rounded-full',
+                  realtimeStatus === 'live' && 'live-dot-pulse bg-emerald-400',
+                  realtimeStatus === 'connecting' && 'bg-amber-400',
+                  realtimeStatus === 'offline' && 'bg-zinc-600',
+                )}
+              />
+              <span className="hidden sm:inline">
+                {realtimeStatus === 'live'
+                  ? 'Live'
+                  : realtimeStatus === 'connecting'
+                    ? 'Connecting'
+                    : 'Offline'}
+              </span>
+            </span>
             <button
               type="button"
               onClick={onLogout}

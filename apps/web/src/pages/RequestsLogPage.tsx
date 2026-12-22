@@ -18,6 +18,8 @@ import {
   formatUsd,
 } from '../utils/format';
 import { HttpStatusPill } from '../components/StatusBadge';
+import { RollingNumber } from '../components/RollingNumber';
+import { useLiveRefresh } from '../realtime';
 
 interface RequestsLogPageProps {
   initialApiKeyId?: string;
@@ -39,7 +41,6 @@ export function RequestsLogPage({ initialApiKeyId = '', onOpenLog }: RequestsLog
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
-  const [autoRefresh, setAutoRefresh] = useState(false);
 
   const [data, setData] = useState<PaginatedResponse<ApiRequestSummary> | null>(null);
   const [loading, setLoading] = useState(true);
@@ -52,7 +53,7 @@ export function RequestsLogPage({ initialApiKeyId = '', onOpenLog }: RequestsLog
     setPage(1);
   }, [initialApiKeyId]);
 
-  useEffect(() => {
+  const loadKeys = useCallback(() => {
     api
       .listKeys()
       .then((res) => setKeys(res.items))
@@ -60,6 +61,10 @@ export function RequestsLogPage({ initialApiKeyId = '', onOpenLog }: RequestsLog
         // Non-fatal: filter dropdown can still show All Keys
       });
   }, []);
+
+  useEffect(() => {
+    void loadKeys();
+  }, [loadKeys]);
 
   useEffect(() => {
     const t = window.setTimeout(() => {
@@ -78,12 +83,12 @@ export function RequestsLogPage({ initialApiKeyId = '', onOpenLog }: RequestsLog
   }, [modelInput]);
 
   const fetchLogs = useCallback(
-    async (silent = false) => {
-      if (silent && inFlightRef.current) return;
+    async (mode: 'initial' | 'manual' | 'silent' = 'initial') => {
+      if (mode === 'silent' && inFlightRef.current) return;
       inFlightRef.current = true;
-      if (silent) setRefreshing(true);
-      else setLoading(true);
-      setError(null);
+      if (mode === 'manual') setRefreshing(true);
+      else if (mode === 'initial') setLoading(true);
+      if (mode !== 'silent') setError(null);
       try {
         const res = await api.listLogs({
           page,
@@ -95,38 +100,26 @@ export function RequestsLogPage({ initialApiKeyId = '', onOpenLog }: RequestsLog
         });
         setData(res);
       } catch (err) {
-        setError(err instanceof ApiError ? err.message : 'Failed to load API logs');
+        if (mode !== 'silent') {
+          setError(err instanceof ApiError ? err.message : 'Failed to load API logs');
+        }
       } finally {
         inFlightRef.current = false;
         setLoading(false);
-        setRefreshing(false);
+        if (mode !== 'silent') setRefreshing(false);
       }
     },
     [page, pageSize, apiKeyId, statusGroup, model, search]
   );
 
   useEffect(() => {
-    void fetchLogs(false);
+    void fetchLogs('initial');
   }, [fetchLogs]);
 
-  useEffect(() => {
-    if (!autoRefresh) return;
-    const id = window.setInterval(() => {
-      if (!document.hidden && !inFlightRef.current) {
-        void fetchLogs(true);
-      }
-    }, 5000);
-    const onVisibilityChange = () => {
-      if (!document.hidden && !inFlightRef.current) {
-        void fetchLogs(true);
-      }
-    };
-    document.addEventListener('visibilitychange', onVisibilityChange);
-    return () => {
-      window.clearInterval(id);
-      document.removeEventListener('visibilitychange', onVisibilityChange);
-    };
-  }, [autoRefresh, fetchLogs]);
+  useLiveRefresh(() => {
+    void fetchLogs('silent');
+    void loadKeys();
+  });
 
   const total = data?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
@@ -229,29 +222,11 @@ export function RequestsLogPage({ initialApiKeyId = '', onOpenLog }: RequestsLog
 
           <div className="flex items-center gap-2">
             <span className="font-mono-num text-[11px] text-zinc-500">
-              {formatNumber(total)} {total === 1 ? 'log' : 'logs'}
+              <RollingNumber value={total} format={formatNumber} /> {total === 1 ? 'log' : 'logs'}
             </span>
             <button
               type="button"
-              onClick={() => setAutoRefresh((v) => !v)}
-              className={cn(
-                'inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-[11px] font-medium transition-colors',
-                autoRefresh
-                  ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-300'
-                  : 'border-zinc-800 bg-zinc-900 text-zinc-400 hover:text-zinc-200'
-              )}
-            >
-              <span
-                className={cn(
-                  'h-1.5 w-1.5 rounded-full',
-                  autoRefresh ? 'animate-pulse bg-emerald-400' : 'bg-zinc-600'
-                )}
-              />
-              Auto 5s
-            </button>
-            <button
-              type="button"
-              onClick={() => void fetchLogs(true)}
+              onClick={() => void fetchLogs('manual')}
               disabled={refreshing}
               className="inline-flex items-center gap-1.5 rounded-md border border-zinc-800 bg-zinc-900 px-2.5 py-1 text-[11px] font-medium text-zinc-300 transition-colors hover:bg-zinc-800 hover:text-zinc-100 disabled:opacity-50"
             >

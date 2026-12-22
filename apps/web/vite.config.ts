@@ -39,6 +39,11 @@ export default defineConfig({
         target: 'http://127.0.0.1:3000',
         changeOrigin: false,
       },
+      [`${ADMIN_BASE_PATH}/ws`]: {
+        target: 'http://127.0.0.1:3000',
+        ws: true,
+        changeOrigin: false,
+      },
       '/v1': {
         target: 'http://127.0.0.1:3000',
         changeOrigin: false,

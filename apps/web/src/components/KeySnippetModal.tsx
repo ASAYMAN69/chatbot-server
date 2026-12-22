@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Check, Copy, Eye, EyeOff, KeyRound, Loader2, X } from 'lucide-react';
 import { api, ApiError } from '../api/client';
 import { cn, copyToClipboard } from '../utils/format';
+import { useOriginAware } from '../utils/motion';
 import { useToast } from './Toast';
 
 interface KeySnippetModalProps {
@@ -24,6 +25,8 @@ export function KeySnippetModal({
   onClose,
 }: KeySnippetModalProps) {
   const toast = useToast();
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useOriginAware(dialogRef);
   const [secretKey, setSecretKey] = useState<string | null>(initialSecretKey ?? null);
   const [loading, setLoading] = useState(!initialSecretKey);
   const [error, setError] = useState<string | null>(null);
@@ -146,10 +149,11 @@ curl -sS "${origin}/v1/usage?days=30" \\
         onClick={onClose}
       />
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-label="API Key & Integration Snippets"
-        className="animate-scale-in relative z-10 flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-zinc-800 bg-[#111114] shadow-2xl"
+        className="origin-aware animate-scale-in relative z-10 flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-zinc-800 bg-[#111114] shadow-2xl"
       >
         <div className="flex items-start justify-between border-b border-zinc-800 px-5 py-4">
           <div className="flex items-start gap-3">
@@ -272,7 +276,10 @@ curl -sS "${origin}/v1/usage?days=30" \\
                   )}
                 </button>
               </div>
-              <pre className="font-mono overflow-x-auto p-3.5 text-[11.5px] leading-relaxed text-zinc-200">
+              <pre
+                key={activeTab}
+                className="animate-tab-in font-mono overflow-x-auto p-3.5 text-[11.5px] leading-relaxed text-zinc-200"
+              >
                 {snippets[activeTab].code}
               </pre>
             </div>

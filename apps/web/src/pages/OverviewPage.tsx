@@ -21,6 +21,8 @@ import {
   formatUsd,
 } from '../utils/format';
 import { HttpStatusPill, KeyStatusBadge } from '../components/StatusBadge';
+import { RollingNumber } from '../components/RollingNumber';
+import { useLiveRefresh } from '../realtime';
 
 interface OverviewPageProps {
   onOpenLog: (logId: string) => void;
@@ -269,24 +271,33 @@ export function OverviewPage({
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const load = useCallback(async (isRefresh = false) => {
-    if (isRefresh) setRefreshing(true);
-    else setLoading(true);
-    setError(null);
+  const load = useCallback(async (isRefresh = false, silent = false) => {
+    if (isRefresh) {
+      if (!silent) setRefreshing(true);
+    } else {
+      setLoading(true);
+    }
+    if (!silent) setError(null);
     try {
       const data = await api.overview();
       setStats(data);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Failed to load overview metrics');
+      if (!silent) {
+        setError(err instanceof ApiError ? err.message : 'Failed to load overview metrics');
+      }
     } finally {
       setLoading(false);
-      setRefreshing(false);
+      if (!silent) setRefreshing(false);
     }
   }, []);
 
   useEffect(() => {
     void load(false);
   }, [load]);
+
+  useLiveRefresh(() => {
+    void load(true, true);
+  });
 
   if (loading) {
     return (
@@ -349,7 +360,7 @@ export function OverviewPage({
         <div className="console-panel rounded-xl p-4">
           <div className="text-[11px] text-zinc-400">Total Requests</div>
           <div className="font-mono-num mt-2 text-2xl font-semibold tracking-tight text-zinc-100">
-            {formatCompact(kpis.totalRequests)}
+            <RollingNumber value={kpis.totalRequests} format={formatCompact} />
           </div>
         </div>
 
@@ -359,14 +370,14 @@ export function OverviewPage({
             <Zap className="h-3 w-3 text-emerald-400" />
           </div>
           <div className="font-mono-num mt-2 text-2xl font-semibold tracking-tight text-zinc-100">
-            {formatCompact(kpis.requests24h)}
+            <RollingNumber value={kpis.requests24h} format={formatCompact} />
           </div>
         </div>
 
         <div className="console-panel rounded-xl p-4">
           <div className="text-[11px] text-zinc-400">Total Tokens</div>
           <div className="font-mono-num mt-2 text-2xl font-semibold tracking-tight text-zinc-100">
-            {formatCompact(kpis.totalTokens)}
+            <RollingNumber value={kpis.totalTokens} format={formatCompact} />
           </div>
           <div className="font-mono-num mt-1 truncate text-[10px] text-zinc-500">
             {formatCompact(kpis.totalInputTokens)} in · {formatCompact(kpis.totalOutputTokens)} out
@@ -379,7 +390,7 @@ export function OverviewPage({
             <DollarSign className="h-3 w-3 text-amber-400" />
           </div>
           <div className="font-mono-num mt-2 text-2xl font-semibold tracking-tight text-zinc-100">
-            {formatUsd(kpis.totalCostUsd)}
+            <RollingNumber value={kpis.totalCostUsd} format={formatUsd} />
           </div>
           <div className="font-mono-num mt-1 truncate text-[10px] text-zinc-500">
             {formatUsd(kpis.cost24hUsd)} 24h
@@ -392,7 +403,7 @@ export function OverviewPage({
             <KeyRound className="h-3 w-3 text-zinc-500" />
           </div>
           <div className="font-mono-num mt-2 text-2xl font-semibold tracking-tight text-emerald-400">
-            {formatNumber(kpis.activeKeys)}
+            <RollingNumber value={kpis.activeKeys} format={formatNumber} />
           </div>
           <div className="font-mono-num mt-1 text-[10px] text-zinc-500">
             of {formatNumber(kpis.totalKeys)} total
@@ -407,7 +418,7 @@ export function OverviewPage({
               kpis.errorRate > 0.05 ? 'text-rose-400' : kpis.errorRate > 0 ? 'text-amber-400' : 'text-zinc-100'
             )}
           >
-            {formatPercent(kpis.errorRate)}
+            <RollingNumber value={kpis.errorRate} format={formatPercent} />
           </div>
         </div>
 
@@ -417,7 +428,7 @@ export function OverviewPage({
             <Clock className="h-3 w-3 text-zinc-500" />
           </div>
           <div className="font-mono-num mt-2 text-2xl font-semibold tracking-tight text-zinc-100">
-            {formatLatency(kpis.avgLatencyMs)}
+            <RollingNumber value={kpis.avgLatencyMs} format={formatLatency} />
           </div>
         </div>
       </div>
