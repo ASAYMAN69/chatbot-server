@@ -5,6 +5,7 @@ import { adminRoutes } from './routes/admin.js';
 import { gatewayRoutes } from './routes/gateway.js';
 import { healthRoutes } from './routes/health.js';
 import { keyPortalRoutes } from './routes/key-portal.js';
+import { registerRealtime } from './realtime.js';
 import { registerStaticAndPages } from './static.js';
 
 export interface BuildAppOptions {
@@ -47,6 +48,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   await app.register(adminRoutes);
 
   await registerStaticAndPages(app);
+  registerRealtime(app);
 
   return app;
 }

@@ -27,6 +27,7 @@ import { config } from '../config.js';
 import { query } from '../db/pool.js';
 import { invalidateKeyCache } from '../gateway/key-auth.js';
 import { invalidateRateLimitBucket } from '../gateway/rate-limit.js';
+import { broadcastRealtime } from '../realtime.js';
 
 const API = ADMIN_API_PREFIX;
 
@@ -472,6 +473,7 @@ export const adminRoutes: FastifyPluginAsync = async (app) => {
         return reply.code(500).send({ error: 'Failed to load created API key' });
       }
 
+      broadcastRealtime('keys_updated');
       return reply.code(201).send({
         key: mapApiKeyDetail(fullRow),
         secretKey,
@@ -593,6 +595,7 @@ export const adminRoutes: FastifyPluginAsync = async (app) => {
         return reply.code(404).send({ error: 'API key not found' });
       }
 
+      broadcastRealtime('keys_updated');
       return reply.code(200).send({ key: mapApiKeyDetail(fullRow) });
     });
 
@@ -613,6 +616,7 @@ export const adminRoutes: FastifyPluginAsync = async (app) => {
 
       invalidateKeyCache(row.key_hash);
       invalidateRateLimitBucket(id);
+      broadcastRealtime('keys_updated');
       return reply.code(200).send({ ok: true });
     });
 

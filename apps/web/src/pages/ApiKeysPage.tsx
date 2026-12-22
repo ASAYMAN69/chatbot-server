@@ -20,6 +20,8 @@ import { KeyStatusBadge } from '../components/StatusBadge';
 import { KeyFormModal } from '../components/KeyFormModal';
 import { KeySnippetModal } from '../components/KeySnippetModal';
 import { useToast } from '../components/Toast';
+import { RollingNumber } from '../components/RollingNumber';
+import { useLiveRefresh } from '../realtime';
 
 interface ApiKeysPageProps {
   onNavigateLogs: (apiKeyId: string) => void;
@@ -78,24 +80,33 @@ export function ApiKeysPage({ onNavigateLogs }: ApiKeysPageProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | ApiKeyStatus>('all');
 
-  const load = useCallback(async (isRefresh = false) => {
-    if (isRefresh) setRefreshing(true);
-    else setLoading(true);
-    setError(null);
+  const load = useCallback(async (isRefresh = false, silent = false) => {
+    if (isRefresh) {
+      if (!silent) setRefreshing(true);
+    } else {
+      setLoading(true);
+    }
+    if (!silent) setError(null);
     try {
       const res = await api.listKeys();
       setKeys(res.items);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Failed to load API keys');
+      if (!silent) {
+        setError(err instanceof ApiError ? err.message : 'Failed to load API keys');
+      }
     } finally {
       setLoading(false);
-      setRefreshing(false);
+      if (!silent) setRefreshing(false);
     }
   }, []);
 
   useEffect(() => {
     void load(false);
   }, [load]);
+
+  useLiveRefresh(() => {
+    void load(true, true);
+  });
 
   async function handleToggleStatus(key: ApiKeySummary) {
     if (key.status === 'revoked') return;
@@ -383,14 +394,15 @@ export function ApiKeysPage({ onNavigateLogs }: ApiKeysPageProps) {
 
                       <td className="font-mono-num px-3 py-3 text-right align-top">
                         <div className="text-zinc-100">
-                          {formatCompact(key.requests24h)}{' '}
+                          <RollingNumber value={key.requests24h} format={formatCompact} />{' '}
                           <span className="text-[10px] text-zinc-500">24h</span>
                         </div>
                         <div className="mt-0.5 text-[11px] text-zinc-400">
-                          {formatCompact(key.totalRequests)} req · {formatCompact(key.totalTokens)} tok
+                          <RollingNumber value={key.totalRequests} format={formatCompact} /> req ·{' '}
+                          <RollingNumber value={key.totalTokens} format={formatCompact} /> tok
                         </div>
                         <div className="mt-0.5 text-[11px] text-zinc-300">
-                          {formatUsd(key.totalCostUsd)}
+                          <RollingNumber value={key.totalCostUsd} format={formatUsd} />
                         </div>
                       </td>
 

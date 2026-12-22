@@ -8,6 +8,8 @@ import { api, setUnauthorizedHandler } from './api/client';
 import { ToastProvider } from './components/Toast';
 import { AppShell, type NavTab } from './components/AppShell';
 import { LogInspectorDrawer } from './components/LogInspectorDrawer';
+import { RealtimeProvider } from './realtime';
+import { installPointerTracking } from './utils/motion';
 import { LoginPage } from './pages/LoginPage';
 import { OverviewPage } from './pages/OverviewPage';
 import { ApiKeysPage } from './pages/ApiKeysPage';
@@ -139,11 +141,14 @@ function Root() {
   }
   return (
     <ToastProvider>
-      <ConsolePage page={currentPage()} />
+      <RealtimeProvider>
+        <ConsolePage page={currentPage()} />
+      </RealtimeProvider>
     </ToastProvider>
   );
 }
 
+installPointerTracking();
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <Root />

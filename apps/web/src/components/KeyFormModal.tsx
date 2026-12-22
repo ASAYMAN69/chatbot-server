@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AlertCircle, ChevronDown, ChevronRight, Loader2, X } from 'lucide-react';
 import type {
   ApiKeyCreateResponse,
@@ -9,6 +9,7 @@ import type {
 } from '@chatbot/shared';
 import { api, ApiError } from '../api/client';
 import { cn, formatPer1MTokens } from '../utils/format';
+import { useOriginAware } from '../utils/motion';
 import { useToast } from './Toast';
 
 interface KeyFormModalProps {
@@ -67,6 +68,8 @@ export function KeyFormModal({
   onUpdated,
 }: KeyFormModalProps) {
   const toast = useToast();
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useOriginAware(dialogRef);
 
   // Essential fields
   const [name, setName] = useState(initialKey?.name ?? '');
@@ -245,11 +248,12 @@ export function KeyFormModal({
         onClick={onClose}
       />
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-label={mode === 'create' ? 'Create API Key' : 'Edit API Key'}
         className={cn(
-          'animate-scale-in relative z-10 flex max-h-[90vh] w-full flex-col overflow-hidden rounded-xl border border-zinc-800 bg-[#111114] shadow-2xl transition-[max-width] duration-200',
+          'origin-aware animate-scale-in relative z-10 flex max-h-[90vh] w-full flex-col overflow-hidden rounded-xl border border-zinc-800 bg-[#111114] shadow-2xl transition-[max-width] duration-200',
           advancedOpen ? 'max-w-2xl' : 'max-w-lg'
         )}
       >
@@ -458,7 +462,7 @@ export function KeyFormModal({
               </button>
 
               {advancedOpen && (
-                <div className="space-y-4 border-t border-zinc-800/80 px-3.5 py-4">
+                <div className="animate-panel-in space-y-4 border-t border-zinc-800/80 px-3.5 py-4">
                   {/* Quotas & Token Caps */}
                   <section className="space-y-2.5">
                     <div className="flex items-center justify-between">
